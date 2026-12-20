@@ -21,8 +21,14 @@ static uint8_t     s_palette    = 0;
 // SquachWatch starts on CYBERPUNK rather than on whatever its old palette
 // number happens to mean in the Donut table.
 static const char* const PALETTE_KEY = "dlpal";
+// Same for the backdrop, which also gets a quieter default: the stock
+// SYNTHWAVE sunset fights the command-center look; STARFIELD sits behind it.
+static const char* const BG_KEY = "dlbg";
+#define BG_DEFAULT Background::STARFIELD
 #else
 static const char* const PALETTE_KEY = "pal";
+static const char* const BG_KEY = "bg";
+#define BG_DEFAULT Background::SYNTHWAVE
 #endif
 static Background  s_background = Background::DIGITAL;
 static uint16_t    s_mascotPace   = 120;   // PACE: ms between the mascot's steps
@@ -656,7 +662,7 @@ void load() {
     // the splash into the same sunset instead of switching to something
     // else the moment onboarding ends. Only affects installs with no
     // saved value; anyone who has ever picked a background keeps theirs.
-    s_background = (Background)s_prefs.getUChar("bg", (uint8_t)Background::SYNTHWAVE);
+    s_background = (Background)s_prefs.getUChar(BG_KEY, (uint8_t)BG_DEFAULT);
     if ((uint8_t)s_background >= BACKGROUND_COUNT) s_background = Background::DIGITAL;
     s_inverted   = s_prefs.getBool("inv", false);
     s_rgbSwapped = s_prefs.getBool("rgbswap", false);
@@ -1052,7 +1058,7 @@ bool unlockAlley() {
 void tick(uint32_t now) {
     if (s_bgDirtyAt && now - s_bgDirtyAt >= BG_SAVE_AFTER_MS) {
         s_bgDirtyAt = 0;
-        s_prefs.putUChar("bg", (uint8_t)s_background);
+        s_prefs.putUChar(BG_KEY, (uint8_t)s_background);
     }
 }
 
@@ -1295,7 +1301,7 @@ void toggleBoringMode() {
     // flat screen with no way to cycle out of it.
     if (!s_boringMode && s_background == Background::BLACK) {
         s_background = Background::DIGITAL;
-        s_prefs.putUChar("bg", (uint8_t)s_background);
+        s_prefs.putUChar(BG_KEY, (uint8_t)s_background);
     }
 }
 
