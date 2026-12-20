@@ -897,30 +897,54 @@ Tap touch(int x, int y, int w, int h, const DetectionEngine& eng) {
 namespace DonutThemes {
 
 static const int HEAD_H = 18;
+// The CUSTOM accent picker: a strip of swatches above the pinned BACK, shown
+// only while CUSTOM is the theme on screen. hit() reports a swatch tap as
+// ACCENT_BASE + index so main.cpp can tell it from a theme tap.
+static const int PICK_H     = 34;
+static const int ACCENT_BASE = 100;
+
+// The live palette for a cell: CUSTOM follows the chosen accent, the rest are
+// the fixed table.
+static inline const Theme::Palette& palAt(int i) {
+    return (i == Theme::PALETTE_CUSTOM) ? Theme::customPalette() : Theme::kPalettes[i];
+}
+static inline bool pickerOn() { return Settings::paletteIndex() == Theme::PALETTE_CUSTOM; }
 
 void init(TFT_eSPI& t) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
 
-// Two columns, the twelve themes down them: the five Donut themes first,
-// then the seven originals.
+// Two columns, the themes down them. When the CUSTOM picker is showing, the
+// grid gives up PICK_H at the bottom so cells and picker never overlap.
 static void cell(int i, int w, int h, int& x, int& y, int& cw, int& ch) {
     const int cols = 2;
     const int rows = (Theme::PALETTE_COUNT + cols - 1) / cols;
-    const int bottom = h - Theme::pinnedBackH(w) - 4;
+    int bottom = h - Theme::pinnedBackH(w) - 4;
+    if (pickerOn()) bottom -= PICK_H;
     cw = (w - 6 * 3) / cols;
     ch = (bottom - HEAD_H - 2) / rows - 3;
     x = 6 + (i % cols) * (cw + 6);
     y = HEAD_H + 2 + (i / cols) * (ch + 3);
 }
 
+// The accent swatches, laid out across the strip above BACK.
+static void accentRect(int i, int w, int h, int& x, int& y, int& s) {
+    const int n = Theme::CUSTOM_ACCENT_COUNT;
+    const int gap = 4;
+    s = (w - 12 - gap * (n - 1)) / n;
+    if (s > 22) s = 22;
+    const int totw = s * n + gap * (n - 1);
+    x = (w - totw) / 2 + i * (s + gap);
+    y = h - Theme::pinnedBackH(w) - 4 - PICK_H + 13;
+}
+
 void tick(TFT_eSPI& t, uint32_t now) {
     (void)now;
     const int w = t.width(), h = t.height();
     t.fillRect(0, 0, w, h, Theme::BG);
-    textCentered(t, w / 2, 4, "THEMES", Theme::CYAN, 1, 1);
+    textCentered(t, w / 2, 4, "THEME  &  ACCENT", Theme::CYAN, 1, 1);
     t.drawFastHLine(8, 14, w - 16, Theme::PURPLE);
     const uint8_t on = Settings::paletteIndex();
     for (int i = 0; i < Theme::PALETTE_COUNT; i++) {
-        const Theme::Palette& p = Theme::kPalettes[i];
+        const Theme::Palette& p = palAt(i);
         int x, y, cw, ch;
         cell(i, w, h, x, y, cw, ch);
         t.fillRect(x, y, cw, ch, p.taskbar);
@@ -935,11 +959,35 @@ void tick(TFT_eSPI& t, uint32_t now) {
             t.fillRect(x + cw - 4 - (n - k) * (s + 2), y + (ch - s) / 2, s, s, sw[k]);
         textAt(t, x + 5, y + (ch - 8) / 2, p.name, i == on ? 0xFFFF : p.cyan);
     }
+    // The accent picker, only while CUSTOM is on: pick the accent and the whole
+    // UI (this grid included) follows it live.
+    if (pickerOn()) {
+        const int lblY = h - Theme::pinnedBackH(w) - 4 - PICK_H + 1;
+        textAt(t, 6, lblY, "ACCENT", Theme::VAPOR_YELLOW);
+        const uint8_t acc = Settings::customAccent();
+        textAt(t, 6 + textW(t, "ACCENT") + 6, lblY, Theme::customAccentName(acc), Theme::WHITE);
+        for (int i = 0; i < Theme::CUSTOM_ACCENT_COUNT; i++) {
+            int x, y, s;
+            accentRect(i, w, h, x, y, s);
+            t.fillRect(x, y, s, s, Theme::customAccentSwatch(i));
+            const bool sel = i == acc;
+            t.drawRect(x - 1, y - 1, s + 2, s + 2, sel ? 0xFFFF : Theme::PURPLE);
+            if (sel) t.drawRect(x - 2, y - 2, s + 4, s + 4, 0xFFFF);
+        }
+    }
     Theme::drawPinnedBack(t, "BACK");
 }
 
 int hit(int x, int y, int w, int h) {
     if (Theme::pinnedBackHit(x, y, w, h)) return -1;
+    if (pickerOn()) {
+        for (int i = 0; i < Theme::CUSTOM_ACCENT_COUNT; i++) {
+            int ax, ay, s;
+            accentRect(i, w, h, ax, ay, s);
+            if (x >= ax - 2 && x < ax + s + 2 && y >= ay - 2 && y < ay + s + 2)
+                return ACCENT_BASE + i;
+        }
+    }
     for (int i = 0; i < Theme::PALETTE_COUNT; i++) {
         int cx, cy, cw, ch;
         cell(i, w, h, cx, cy, cw, ch);

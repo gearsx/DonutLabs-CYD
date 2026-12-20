@@ -100,6 +100,17 @@ const Palette kPalettes[PALETTE_COUNT] = {
     { "GHOST",      0x0000, 0x2104, 0xFFFF, 0xF79E, 0xC638, 0xEF7D, 0xB5B6, 0xDEFB, 0xFFFF, 0xFFFF, 0xFFFF, 0xF800 },
     { "BLOOD",      0x1000, 0x2000, 0xF800, 0xFB2C, 0xFAEB, 0xF9AB, 0xC0C4, 0xF9CB, 0xFC60, 0xF800, 0xFD20, 0xF800 },
     { "DUSK",       0x200A, 0x000A, 0x4935, 0x6EDF, 0xDB75, 0xFDB5, 0xB5BF, 0x05B5, 0xFECA, 0x6ED5, 0xFDAA, 0xDA4A },
+    // Appended after DUSK so saved indices never shift (see theme.h).
+    // CYBER OPS: Donut Labs cyber operations -- black, deep-teal panels,
+    // electric cyan borders, hot magenta, amber readouts.
+    { "CYBER OPS",  0x0000, 0x0187, 0x073F, 0x07FF, 0xF956, 0xFB7A, 0x79DA, 0x2E9F, 0xFF09, 0x278F, 0xFCC3, 0xF9C7 },
+    // STEALTH: near-monochrome greys, nothing bright; status colours dimmed.
+    { "STEALTH",    0x0000, 0x1082, 0x5ACB, 0xCE59, 0x8C93, 0xA535, 0x4A6A, 0x6BB0, 0xBDD6, 0x3BC9, 0x9BC5, 0x99C7 },
+    // ARCTIC: arctic blue -- icy blues and white on near-black navy.
+    { "ARCTIC",     0x0000, 0x00A4, 0x4DDF, 0xAF9F, 0x7EBF, 0xBF5F, 0x5BFA, 0x2CFF, 0xEFBF, 0x3F18, 0xFE6D, 0xFB4D },
+    // CUSTOM: default row only -- its live colours come from customPalette(),
+    // built from the chosen accent kit; applyPalette()/the grid use that.
+    { "CUSTOM",     0x0000, 0x1082, 0x073F, 0x07FF, 0xF956, 0xFB7A, 0x79DA, 0x2E9F, 0xFFE0, 0x27F2, 0xFDA0, 0xF800 },
 };
 #else
 const Palette kPalettes[PALETTE_COUNT] = {
@@ -116,9 +127,64 @@ const Palette kPalettes[PALETTE_COUNT] = {
 };
 #endif
 
+#if defined(DONUT_LABS)
+// ---- CUSTOM theme ----------------------------------------------------------
+// A dark neutral base recoloured by one of CUSTOM_ACCENT_COUNT accent kits.
+// Each kit supplies three accent shades (border, highlight, secondary); the
+// status colours (green/amber/red) stay fixed so alerts and OK/warn readouts
+// are legible under every accent. g_custom is the live palette; the picker in
+// the THEMES grid calls buildCustomPalette() and everything follows.
+struct AccentKit { const char* name; uint16_t border, highlight, secondary; };
+static const AccentKit kAccents[CUSTOM_ACCENT_COUNT] = {
+    { "CYAN",    0x073F, 0x07FF, 0x7EBF },
+    { "MAGENTA", 0xF11F, 0xFB7B, 0xF956 },
+    { "GREEN",   0x07E8, 0x2FE6, 0x8FE8 },
+    { "AMBER",   0xFD20, 0xFEA0, 0xFCC0 },
+    { "BLUE",    0x049F, 0x06DF, 0x4DBF },
+    { "RED",     0xF9C7, 0xFB4D, 0xFAEB },
+    { "PURPLE",  0xB13F, 0x925F, 0xC63F },
+    { "WHITE",   0xC618, 0xFFFF, 0x9CF3 },
+};
+static Palette g_custom = {
+    "CUSTOM", 0x0000, 0x1082, 0x073F, 0x07FF, 0xF956, 0xFB7A,
+    0x79DA, 0x2E9F, 0xFFE0, 0x27F2, 0xFDA0, 0xF800
+};
+
+void buildCustomPalette(uint8_t accentIdx) {
+    if (accentIdx >= CUSTOM_ACCENT_COUNT) accentIdx = 0;
+    const AccentKit& k = kAccents[accentIdx];
+    g_custom.bg          = 0x0000;
+    g_custom.taskbar     = 0x1082;        // dark neutral panel
+    g_custom.purple      = k.border;      // borders, buttons
+    g_custom.cyan        = k.highlight;   // highlights
+    g_custom.pink        = k.secondary;
+    g_custom.vaporPink   = k.secondary;
+    g_custom.vaporPurple = k.border;
+    g_custom.vaporBlue   = k.highlight;
+    g_custom.vaporYellow = 0xFFE0;        // labels stay readable yellow
+    g_custom.green       = 0x27F2;        // status: fixed, always legible
+    g_custom.amber       = 0xFDA0;
+    g_custom.red         = 0xF800;
+}
+
+const Palette& customPalette() { return g_custom; }
+uint16_t customAccentSwatch(uint8_t i) {
+    if (i >= CUSTOM_ACCENT_COUNT) i = 0;
+    return kAccents[i].highlight;
+}
+const char* customAccentName(uint8_t i) {
+    if (i >= CUSTOM_ACCENT_COUNT) i = 0;
+    return kAccents[i].name;
+}
+#endif  // DONUT_LABS
+
 void applyPalette(uint8_t idx) {
     if (idx >= PALETTE_COUNT) idx = 0;
+#if defined(DONUT_LABS)
+    const Palette& p = (idx == PALETTE_CUSTOM) ? g_custom : kPalettes[idx];
+#else
     const Palette& p = kPalettes[idx];
+#endif
     BG = p.bg; TASKBAR = p.taskbar; PURPLE = p.purple; CYAN = p.cyan;
     PINK = p.pink; VAPOR_PINK = p.vaporPink; VAPOR_PURPLE = p.vaporPurple;
     VAPOR_BLUE = p.vaporBlue; VAPOR_YELLOW = p.vaporYellow; GREEN = p.green;

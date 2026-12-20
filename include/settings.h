@@ -64,6 +64,10 @@ namespace Settings {
     uint8_t    paletteIndex();
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
     void       setPalette(uint8_t i); // picks one (the THEMES screen), persists, applies
+#if defined(DONUT_LABS)
+    uint8_t    customAccent();        // the CUSTOM theme's accent kit index
+    void       setCustomAccent(uint8_t a); // persists, rebuilds, live-applies if CUSTOM is on
+#endif
     // The Settings screen's folded groups (one bit per group), and the board
     // defaults its changed-dots compare against.
     uint16_t   foldMask();

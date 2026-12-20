@@ -11321,6 +11321,10 @@ void loop() {
                 if (k == -1) {
                     if (s_themesFromSettings) { s_settingsTrip = true; enterSettings(); }
                     else enterClear();
+                } else if (k >= 100) {
+                    // CUSTOM accent swatch: recolour the custom theme live.
+                    Settings::setCustomAccent((uint8_t)(k - 100));
+                    Serial.printf("[donut] accent -> %s\n", Theme::customAccentName((uint8_t)(k - 100)));
                 } else if (k >= 0) {
                     Settings::setPalette((uint8_t)k);
                     Serial.printf("[donut] theme -> %s\n", Theme::kPalettes[k].name);
@@ -11655,7 +11659,11 @@ void loop() {
                             DonutHome::pressed(dt, now);
                             switch (dt) {
                                 case DonutHome::Tile::SETTINGS: enterSettings(); break;
-                                case DonutHome::Tile::THEME: enterDonutThemes(false); break;
+                                // The home tile now opens the unified APPEARANCE
+                                // & THEMES hub (Settings > APPEARANCE), which
+                                // holds theme/accent selection, backgrounds,
+                                // radar look, effects and brightness in one place.
+                                case DonutHome::Tile::THEME: enterSettings(); uiSettingsOpenAppearance(true); break;
                                 case DonutHome::Tile::DETECTED: enterDonutDetections(); break;
 #if defined(SENSE_CYD_APP)
                                 case DonutHome::Tile::SENSING:

@@ -21,6 +21,9 @@ static uint8_t     s_palette    = 0;
 // SquachWatch starts on CYBERPUNK rather than on whatever its old palette
 // number happens to mean in the Donut table.
 static const char* const PALETTE_KEY = "dlpal";
+// The CUSTOM theme's chosen accent kit (0..CUSTOM_ACCENT_COUNT-1).
+static const char* const CUSTOM_ACCENT_KEY = "dlacc";
+static uint8_t s_customAccent = 0;
 // Same for the backdrop, which also gets a quieter default: the stock
 // SYNTHWAVE sunset fights the command-center look; STARFIELD sits behind it.
 static const char* const BG_KEY = "dlbg";
@@ -657,6 +660,11 @@ void load() {
     s_hunt       = s_prefs.getUInt("hunt", 0);
     s_palette    = (uint8_t)s_prefs.getUChar(PALETTE_KEY, 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
+#if defined(DONUT_LABS)
+    s_customAccent = (uint8_t)s_prefs.getUChar(CUSTOM_ACCENT_KEY, 0);
+    if (s_customAccent >= Theme::CUSTOM_ACCENT_COUNT) s_customAccent = 0;
+    Theme::buildCustomPalette(s_customAccent);   // ready before applyPalette below
+#endif
     // SYNTHWAVE is the default a fresh device comes up on -- it is the
     // scene the boot splash already uses, so first power-on flows from
     // the splash into the same sunset instead of switching to something
@@ -934,6 +942,18 @@ void cyclePalette() {
     s_prefs.putUChar(PALETTE_KEY, s_palette);
     Theme::applyPalette(s_palette);
 }
+
+#if defined(DONUT_LABS)
+uint8_t customAccent() { return s_customAccent; }
+void setCustomAccent(uint8_t a) {
+    if (a >= Theme::CUSTOM_ACCENT_COUNT) a = 0;
+    s_customAccent = a;
+    s_prefs.putUChar(CUSTOM_ACCENT_KEY, s_customAccent);
+    Theme::buildCustomPalette(s_customAccent);
+    // Live-apply only when the CUSTOM theme is the one on screen.
+    if (s_palette == Theme::PALETTE_CUSTOM) Theme::applyPalette(s_palette);
+}
+#endif
 
 // ALLEY CAT mode (src/alley/alley_mode.cpp): while she is the pet, her alley
 // is the background, on every screen, and the edge taps leave it alone.

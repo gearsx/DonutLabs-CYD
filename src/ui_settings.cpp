@@ -2272,7 +2272,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             danger = true;
             break;
         case SettingsRow::APPEARANCE:
+#if defined(DONUT_LABS)
+            label = "APPEARANCE & THEMES"; value = ">";
+#else
             label = "APPEARANCE"; value = ">";
+#endif
             break;
         case SettingsRow::AURA:
             label = "AURA"; value = Settings::auraShown() ? "LIT" : "OUT";
@@ -2313,7 +2317,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 // bright, between the two corner icons. The main page needs no sign.
 static const char* pageName(SettingsPage p) {
     switch (p) {
+#if defined(DONUT_LABS)
+        case SettingsPage::APPEARANCE: return "APPEARANCE & THEMES";
+#else
         case SettingsPage::APPEARANCE: return "APPEARANCE";
+#endif
         case SettingsPage::SYSTEM:     return "SYSTEM";
         case SettingsPage::DESK:       return "DESK SETTINGS";
         case SettingsPage::WATCH:      return "WATCH SETTINGS";
@@ -2531,7 +2539,11 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     Theme::restorePalette(saved);
 
     const char* pageTitle = ">> SETTINGS <<";
+#if defined(DONUT_LABS)
+    if (s_page == SettingsPage::APPEARANCE) pageTitle = ">> APPEARANCE & THEMES <<";
+#else
     if (s_page == SettingsPage::APPEARANCE) pageTitle = ">> APPEARANCE <<";
+#endif
     else if (s_page == SettingsPage::SYSTEM) pageTitle = ">> SYSTEM <<";
     else if (s_page == SettingsPage::DESK)   pageTitle = ">> DESK SETTINGS <<";
     else if (s_page == SettingsPage::WATCH)  pageTitle = ">> WATCH SETTINGS <<";

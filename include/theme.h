@@ -92,8 +92,16 @@ namespace Theme {
     // the same table, so every theme is in one list (THEMES, from the home
     // THEME tile or Settings > APPEARANCE > THEME). DUSK keeps the alert
     // card's hand-picked dusk colours, as it always had.
-    static const uint8_t PALETTE_COUNT = 12;
+    //
+    // APPENDED after DUSK (so saved indices never shift): three more presets
+    // -- CYBER OPS (Donut Labs cyber operations), STEALTH, ARCTIC (arctic
+    // blue) -- then CUSTOM, a user-recolourable theme. CUSTOM's table row is
+    // only a default/name; its live colours come from customPalette(), which
+    // applyPalette() and the THEMES grid both use in its place.
+    static const uint8_t PALETTE_COUNT = 16;
     static const uint8_t PALETTE_DUSK = 11;
+    static const uint8_t PALETTE_CUSTOM = 15;   // last entry: the editable one
+    static const uint8_t CUSTOM_ACCENT_COUNT = 8;
 #else
     static const uint8_t PALETTE_COUNT = 7;
     // DU5K: the dusk palette off the Ring Ding Dong opener (indigo night, a
@@ -107,6 +115,19 @@ namespace Theme {
     // once at boot with the persisted choice, and again whenever the
     // settings menu changes it.
     void applyPalette(uint8_t idx);
+
+#if defined(DONUT_LABS)
+    // CUSTOM theme: a dark base whose accent channels come from one of
+    // CUSTOM_ACCENT_COUNT accent kits. buildCustomPalette() fills the live
+    // palette from an accent index (clamped); customPalette() returns it, for
+    // applyPalette(PALETTE_CUSTOM) and the THEMES grid's CUSTOM cell so its
+    // preview and the whole UI follow the chosen accent. customAccentSwatch()
+    // is the representative colour of accent kit i, for the picker swatches.
+    void buildCustomPalette(uint8_t accentIdx);
+    const Palette& customPalette();
+    uint16_t customAccentSwatch(uint8_t i);
+    const char* customAccentName(uint8_t i);
+#endif
 
     // Blends every swappable accent color toward BG by `t` (0..256,
     // same convention as blend() below -- 0 leaves colors alone, 256
