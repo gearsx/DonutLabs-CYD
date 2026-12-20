@@ -8436,14 +8436,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
           uint8_t sizePct) {
 #if defined(DONUT_LABS)
     // DONUT LABS: no pet. The space it stood in carries the Donut mark,
-    // still, centred: the large one where it fits, the small one otherwise.
+    // still, centred: the largest that fits.
     {
         (void)now;
-        using namespace DonutLogo;
-        const Img img = (availHeight >= height(Img::DONUT_L) + 8) ? Img::DONUT_L : Img::DONUT_S;
-        if (availHeight >= height(img)) {
-            draw(t, img, cx - width(img) / 2, topY + (availHeight - height(img)) / 2);
-        }
+        DonutLogo::drawFit(t, cx, topY, availHeight);
         return;   // DONUT LABS: no pet
     }
 #endif

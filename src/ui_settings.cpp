@@ -329,6 +329,7 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
 #if defined(DONUT_LABS)
+    SettingsRow::DONUT_SET_TIME,
     SettingsRow::DONUT_RESTART,
     SettingsRow::DONUT_ABOUT,
 #endif
@@ -2138,6 +2139,9 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "DIAGNOSTICS";
             break;
 #if defined(DONUT_LABS)
+        case SettingsRow::DONUT_SET_TIME:
+            label = "SET DATE & TIME"; value = ">";
+            break;
         case SettingsRow::DONUT_ABOUT:
             label = "ABOUT DONUT LABS"; value = ">";
             break;

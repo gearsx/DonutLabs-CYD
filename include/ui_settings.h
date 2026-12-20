@@ -138,6 +138,7 @@ enum class SettingsRow : uint8_t {
     NEWS_FEED,        // on the SYSTEM page: real headlines for NEWSROOM, fetched at boot
     RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
 #if defined(DONUT_LABS)
+    DONUT_SET_TIME,   // on the SYSTEM page: SET DATE & TIME
     DONUT_ABOUT,      // on the SYSTEM page: the Donut Labs ABOUT screen (version, hardware, credits)
     DONUT_RESTART,    // on the SYSTEM page: restart the device (asks first)
 #endif

@@ -41,6 +41,8 @@ IMAGES = [
     ("DONUT_L", CROP_DONUT, 112),     # About screen
     ("DONUT_S", CROP_DONUT, 26),      # home screen header
     ("WORDMARK", CROP_WORDMARK, 15),  # home screen header
+    ("DONUT_M", CROP_DONUT, 76),      # DESK mode, scan results
+    ("DONUT_MS", CROP_DONUT, 52),     # DESK mode on a short band
 ]
 
 TRANSPARENT_LUMA = 30   # darker than this is the artwork's black background

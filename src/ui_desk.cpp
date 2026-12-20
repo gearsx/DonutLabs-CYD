@@ -5,6 +5,9 @@
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include <Arduino.h>
 #include <stdio.h>
 #include <math.h>
@@ -697,8 +700,12 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     }
 
     if (!set) {
+#if defined(DONUT_LABS)
+        const char* m = "TAP THE CLOCK TO SET THE TIME";
+#else
         const char* m = Clock::guessed() ? "NOT SINCE THE POWER WENT. WIFI AT BOOT SETS IT"
                                          : "SET BY WIFI AT BOOT, OR TIME <EPOCH> ON SERIAL";
+#endif
         t.setTextColor(Theme::W95_SHADOW, Theme::BG);
         t.setCursor((w - t.textWidth(m)) / 2, y + dh + 4);
         t.print(m);
@@ -782,6 +789,10 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         Squachy::tick(t, cx, top, feet - top, now, uiMascotStep(now, advance), 0.5f);
         Theme::drawBackgroundOverlay(t, now);
     } else {
+#if defined(DONUT_LABS)
+        // No pet: the Donut Labs mark holds the space during a focus block.
+        DonutLogo::drawFit(t, cx, top, feet - top);
+#else
         // Still, and quiet: no idle chatter over a focus block. His own
         // height is about 58 rows at scale 1, so he fills the band.
         const int band = feet - top;
@@ -790,6 +801,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         if (sc < 0.6f) sc = 0.6f;
         const char* line = (s_line && now < s_lineUntil) ? s_line : nullptr;
         Squachy::drawWaving(t, cx, feet, now, sc, line, line != nullptr, 0, false, 18);
+#endif
     }
     Squachy::holdBubble(false);
 #if SQUACH_MESH
@@ -846,6 +858,11 @@ int uiDeskHitClockEdge(int x, int y) {
     if (x >= s_plateX && x < s_plateX + edge) return -1;
     if (x >= s_plateX + s_plateW - edge && x < s_plateX + s_plateW) return 1;
     return 0;
+}
+
+bool uiDeskHitClock(int x, int y) {
+    if (s_plateW <= 0 || y < s_plateY || y >= s_plateY + s_plateH) return false;
+    return x >= s_plateX && x < s_plateX + s_plateW && uiDeskHitClockEdge(x, y) == 0;
 }
 
 bool uiDeskHitSettings(int x, int y, int screenW, int screenH) {

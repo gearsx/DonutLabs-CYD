@@ -8,6 +8,11 @@
 #include "settings.h"
 #include "dex.h"
 #include "ui_clear.h"
+#include "clock.h"
+#include <time.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <Arduino.h>
 #include <math.h>
 
@@ -27,12 +32,24 @@ Desc desc(Img img) {
         case Img::LOCKUP:   return { LOCKUP_W,   LOCKUP_H,   LOCKUP_PAL,   LOCKUP_RLE,   LOCKUP_LEN };
         case Img::DONUT_L:  return { DONUT_L_W,  DONUT_L_H,  DONUT_L_PAL,  DONUT_L_RLE,  DONUT_L_LEN };
         case Img::DONUT_S:  return { DONUT_S_W,  DONUT_S_H,  DONUT_S_PAL,  DONUT_S_RLE,  DONUT_S_LEN };
+        case Img::DONUT_M:  return { DONUT_M_W,  DONUT_M_H,  DONUT_M_PAL,  DONUT_M_RLE,  DONUT_M_LEN };
+        case Img::DONUT_MS: return { DONUT_MS_W, DONUT_MS_H, DONUT_MS_PAL, DONUT_MS_RLE, DONUT_MS_LEN };
         case Img::WORDMARK: default:
                             return { WORDMARK_W, WORDMARK_H, WORDMARK_PAL, WORDMARK_RLE, WORDMARK_LEN };
     }
 }
 }  // namespace
 
+void drawFit(TFT_eSPI& t, int cx, int top, int availH, int pad) {
+    static const Img order[] = { Img::DONUT_L, Img::DONUT_M, Img::DONUT_MS, Img::DONUT_S };
+    for (Img img : order) {
+        const int h = desc(img).h;
+        if (h + pad <= availH) {
+            draw(t, img, cx - desc(img).w / 2, top + (availH - h) / 2);
+            return;
+        }
+    }
+}
 int width(Img img)  { return desc(img).w; }
 int height(Img img) { return desc(img).h; }
 
@@ -546,6 +563,219 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
 bool hitBack(int x, int y, int w, int h) { return Theme::pinnedBackHit(x, y, w, h); }
 
 }  // namespace DonutAbout
+
+// ============================================================================
+// SET DATE & TIME
+// ============================================================================
+namespace DonutSetTime {
+
+enum Field : uint8_t { F_YEAR, F_MONTH, F_DAY, F_HOUR, F_MIN, F_ZONE, F_COUNT };
+static const char* const LABEL[F_COUNT] = { "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "ZONE" };
+static const char* const MON[12] = { "JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC" };
+static const char* const WDAY[7] = { "SUN","MON","TUE","WED","THU","FRI","SAT" };
+
+static int  s_v[F_ZONE];          // year, month 1..12, day, hour, minute
+static bool s_forced = false;
+static int8_t s_held = -1;        // button held: field*2 + (0 minus, 1 plus); 20 SET, 21 CANCEL
+static uint32_t s_heldAt = 0, s_nextRepeat = 0;
+static bool s_wasDown = false;
+static uint32_t s_errorUntil = 0;
+
+static int daysIn(int y, int m) {
+    static const uint8_t D[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
+    return D[(m - 1) % 12];
+}
+
+// The fallback when the clock knows nothing: the day this firmware was built.
+static void fromBuildDate() {
+    const char* d = __DATE__;   // "Dec 20 2026"
+    int m = 1;
+    for (int i = 0; i < 12; i++) if (strncasecmp(d, MON[i], 3) == 0) { m = i + 1; break; }
+    s_v[F_YEAR] = atoi(d + 7); s_v[F_MONTH] = m; s_v[F_DAY] = atoi(d + 4);
+    s_v[F_HOUR] = 12; s_v[F_MIN] = 0;
+    if (s_v[F_YEAR] < 2025) s_v[F_YEAR] = 2025;
+}
+
+bool forced() { return s_forced; }
+
+void init(TFT_eSPI& t, bool forced) {
+    s_forced = forced;
+    s_held = -1; s_wasDown = false; s_errorUntil = 0;
+    Clock::applyZone(Settings::timeZone());
+    const uint32_t e = Clock::nowEpoch();
+    if (Clock::isSet() && e) {
+        time_t tt = (time_t)e;
+        struct tm tmv;
+        localtime_r(&tt, &tmv);
+        s_v[F_YEAR] = tmv.tm_year + 1900; s_v[F_MONTH] = tmv.tm_mon + 1; s_v[F_DAY] = tmv.tm_mday;
+        s_v[F_HOUR] = tmv.tm_hour; s_v[F_MIN] = tmv.tm_min;
+        if (s_v[F_YEAR] < 2025) fromBuildDate();
+    } else {
+        fromBuildDate();
+    }
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
+// ---- layout ---------------------------------------------------------------
+struct Geo { int top, rowH, labX, minusX, valX, valW, plusX, btnW, btnH, actY, actH; };
+static Geo geo(int w, int h) {
+    Geo g;
+    g.top  = 22;
+    g.actH = 28;
+    g.actY = h - g.actH - 4;
+    const int avail = g.actY - 16 - g.top;        // 16: the preview line
+    g.rowH = avail / F_COUNT;
+    if (g.rowH > 30) g.rowH = 30;
+    g.btnH = g.rowH - 4;
+    g.btnW = w >= 300 ? 44 : 38;
+    g.labX = 6;
+    g.minusX = 6 + 50;
+    g.plusX  = w - 6 - g.btnW;
+    g.valX = g.minusX + g.btnW + 2;
+    g.valW = g.plusX - 2 - g.valX;
+    return g;
+}
+static int rowY(const Geo& g, int f) { return g.top + f * g.rowH; }
+static void actRects(int w, const Geo& g, int& setX, int& setW, int& canX, int& canW) {
+    if (s_forced) { setW = w - 24; setX = 12; canX = canW = 0; return; }
+    canW = (w - 36) / 3; canX = 12;
+    setX = canX + canW + 12; setW = w - 12 - setX;
+}
+
+static void valueText(int f, char* out, size_t n) {
+    switch (f) {
+        case F_YEAR:  snprintf(out, n, "%d", s_v[F_YEAR]); break;
+        case F_MONTH: snprintf(out, n, "%s", MON[(s_v[F_MONTH] - 1) % 12]); break;
+        case F_ZONE:  snprintf(out, n, "%s", Settings::timeZoneName()); break;
+        default:      snprintf(out, n, "%02d", s_v[f]); break;
+    }
+}
+
+static time_t composed() {
+    Clock::applyZone(Settings::timeZone());
+    struct tm tmv = {};
+    tmv.tm_year = s_v[F_YEAR] - 1900; tmv.tm_mon = s_v[F_MONTH] - 1; tmv.tm_mday = s_v[F_DAY];
+    tmv.tm_hour = s_v[F_HOUR]; tmv.tm_min = s_v[F_MIN]; tmv.tm_sec = 0; tmv.tm_isdst = -1;
+    return mktime(&tmv);
+}
+
+void tick(TFT_eSPI& t, uint32_t now) {
+    const int w = t.width(), h = t.height();
+    t.fillRect(0, 0, w, h, Theme::BG);
+    const Geo g = geo(w, h);
+
+    textCentered(t, w / 2, 5, "SET DATE & TIME", Theme::CYAN, 1, 1);
+    t.drawFastHLine(8, 16, w - 16, Theme::PURPLE);
+
+    char buf[24];
+    for (int f = 0; f < F_COUNT; f++) {
+        const int y = rowY(g, f);
+        const int cy = y + g.rowH / 2;
+        textAt(t, g.labX, cy - 4, LABEL[f], Theme::PURPLE);
+        Theme::drawButton(t, g.minusX, y + 2, g.btnW, g.btnH, "-", s_held == f * 2, 2);
+        Theme::drawButton(t, g.plusX,  y + 2, g.btnW, g.btnH, "+", s_held == f * 2 + 1, 2);
+        valueText(f, buf, sizeof buf);
+        const uint8_t sz = (f == F_ZONE || textW(t, buf, 1, 2) > g.valW) ? 1 : 2;
+        textCentered(t, g.valX + g.valW / 2, cy - 4 * sz, buf, Theme::WHITE, 1, sz);
+    }
+
+    // The preview: what the clock will read, weekday included.
+    const int py = rowY(g, F_COUNT) + 3;
+    if (now < s_errorUntil) {
+        textCentered(t, w / 2, py, "THAT TIME WAS NOT ACCEPTED", Theme::AMBER, 1, 1);
+    } else {
+        const time_t tt = composed();
+        struct tm tmv;
+        localtime_r(&tt, &tmv);
+        snprintf(buf, sizeof buf, "%s %04d-%02d-%02d %02d:%02d",
+                 WDAY[tmv.tm_wday % 7], tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
+                 tmv.tm_hour, tmv.tm_min);
+        textCentered(t, w / 2, py, buf, s_forced ? Theme::AMBER : Theme::blend(Theme::CYAN, Theme::BG, 70), 1, 1);
+    }
+
+    int setX, setW, canX, canW;
+    actRects(w, g, setX, setW, canX, canW);
+    if (canW) Theme::drawButton(t, canX, g.actY, canW, g.actH, "CANCEL", s_held == 21, 1);
+    Theme::drawButton(t, setX, g.actY, setW, g.actH, s_forced ? "SET TIME AND CONTINUE" : "SET", s_held == 20, 1);
+}
+
+static void step(int f, int dir) {
+    switch (f) {
+        case F_YEAR:  s_v[F_YEAR] += dir; if (s_v[F_YEAR] < 2025) s_v[F_YEAR] = 2099; if (s_v[F_YEAR] > 2099) s_v[F_YEAR] = 2025; break;
+        case F_MONTH: s_v[F_MONTH] = (s_v[F_MONTH] - 1 + dir + 12) % 12 + 1; break;
+        case F_DAY: { const int dm = daysIn(s_v[F_YEAR], s_v[F_MONTH]);
+                      s_v[F_DAY] = (s_v[F_DAY] - 1 + dir + dm) % dm + 1; break; }
+        case F_HOUR:  s_v[F_HOUR] = (s_v[F_HOUR] + dir + 24) % 24; break;
+        case F_MIN:   s_v[F_MIN]  = (s_v[F_MIN] + dir + 60) % 60; break;
+        case F_ZONE:  Settings::stepTimeZone(dir); Clock::applyZone(Settings::timeZone()); break;
+    }
+    const int dm = daysIn(s_v[F_YEAR], s_v[F_MONTH]);
+    if (s_v[F_DAY] > dm) s_v[F_DAY] = dm;
+}
+
+static int8_t hit(int x, int y, int w, int h) {
+    const Geo g = geo(w, h);
+    for (int f = 0; f < F_COUNT; f++) {
+        const int ry = rowY(g, f);
+        if (y < ry || y >= ry + g.rowH) continue;
+        // Generous: the half of the row each button sits in counts.
+        if (x < g.valX + g.valW / 3)       return (int8_t)(f * 2);
+        if (x > g.valX + g.valW * 2 / 3)   return (int8_t)(f * 2 + 1);
+        return -1;
+    }
+    int setX, setW, canX, canW;
+    actRects(w, g, setX, setW, canX, canW);
+    if (y >= g.actY - 4 && y <= g.actY + g.actH + 4) {
+        if (x >= setX && x <= setX + setW) return 20;
+        if (canW && x >= canX && x <= canX + canW) return 21;
+    }
+    return -1;
+}
+
+Tap touch(bool down, int x, int y, uint32_t now, int w, int h) {
+    Tap out = Tap::NONE;
+    if (down && !s_wasDown) {
+        s_held = hit(x, y, w, h);
+        s_heldAt = now;
+        if (s_held >= 0 && s_held < 20) {
+            step(s_held / 2, (s_held & 1) ? 1 : -1);
+            s_nextRepeat = now + 450;
+        }
+    } else if (down && s_held >= 0 && s_held < 20) {
+        // Held: repeat, faster after a second and a half.
+        if (hit(x, y, w, h) != s_held) {
+            s_held = -1;
+        } else if ((int32_t)(now - s_nextRepeat) >= 0) {
+            const int f = s_held / 2;
+            int dir = (s_held & 1) ? 1 : -1;
+            if (now - s_heldAt > 1500 && (f == F_YEAR || f == F_MIN)) dir *= (f == F_MIN ? 5 : 1);
+            step(f, dir);
+            s_nextRepeat = now + (now - s_heldAt > 1500 ? 70 : 140);
+        }
+    } else if (down && s_held >= 20) {
+        // Slid off SET or CANCEL: it no longer counts.
+        if (hit(x, y, w, h) != s_held) s_held = -1;
+    } else if (!down && s_wasDown) {
+        // SET and CANCEL act on release over them, like the rest of the UI.
+        if (s_held == 20) {
+            const time_t tt = composed();
+            if (tt > 0 && Clock::setEpoch((uint32_t)tt)) {
+                Settings::markTimeZoneChosen();
+                out = Tap::SET;
+            } else {
+                s_errorUntil = now + 2500;
+            }
+        } else if (s_held == 21) {
+            out = Tap::CANCEL;
+        }
+        s_held = -1;
+    }
+    s_wasDown = down;
+    return out;
+}
+
+}  // namespace DonutSetTime
 
 // ============================================================================
 // Boot splash

@@ -3934,7 +3934,14 @@ static bool s_calRanThisBoot = false;   // for the RADIO report on the watch
 //   - and if there is no frame at all, the screens draw at the panel.
 // Every finding goes to the serial log, which is the first thing to read if
 // a board ever shows a frozen screen after calibration again.
+// Set by every finished calibration: the next screen after it is SET DATE &
+// TIME, forced (no CANCEL). The board has no clock chip and this build never
+// goes online for the time, so a fresh calibration -- first boot, or a
+// reflash -- is when the owner is asked. Taken up in loop(), once the boot
+// screens (splash, colour check) are done.
+static bool s_donutTimeWanted = false;
 static void donutAfterCalibration() {
+    s_donutTimeWanted = true;
 #if !defined(CYD35) && !defined(CROWPANEL7) && !defined(TAB5)
     if (tft.getRotation() != screenRotation) {
         Serial.printf("[donut] calibration left rotation %u, restoring %u\n",
@@ -5041,6 +5048,26 @@ static void enterDonutAbout(bool fromSettings) {
     state = AppState::DONUT_ABOUT;
     transitionStart = millis();
     DonutAbout::init(*canvas);
+}
+#endif
+
+#if defined(DONUT_LABS)
+// SET DATE & TIME. Forced after calibration (no CANCEL), and from there it
+// carries on to wherever the board was going; from Settings or the desk it
+// goes back to them.
+static AppState s_setTimeBack = AppState::CLEAR;
+static void enterDonutSetTime(bool forced, AppState back) {
+    s_setTimeBack = back;
+    state = AppState::DONUT_SET_TIME;
+    transitionStart = millis();
+    DonutSetTime::init(*canvas, forced);
+}
+static void leaveDonutSetTime() {
+    switch (s_setTimeBack) {
+        case AppState::SETTINGS: s_settingsTrip = true; enterSettings(); break;
+        case AppState::DESK:     enterDesk(); break;
+        default:                 enterClear(); break;
+    }
 }
 #endif
 
@@ -11110,6 +11137,15 @@ void loop() {
             break;
         default: break;
     }
+    // A calibration just finished: the date and time next, once the boot
+    // screens are out of the way.
+    if (s_donutTimeWanted && state != AppState::BOOT && state != AppState::COLOR_CHECK &&
+        state != AppState::DONUT_SET_TIME) {
+        s_donutTimeWanted = false;
+        Serial.println("[donut] calibration done: asking for the date and time");
+        enterDonutSetTime(true, state == AppState::SETTINGS ? AppState::SETTINGS
+                               : state == AppState::DESK ? AppState::DESK : AppState::CLEAR);
+    }
 #endif
 #if defined(BOOT_SIGNAL)
     if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
@@ -11223,6 +11259,23 @@ void loop() {
                 lastTouch = now;
                 if (s_donutAboutFromSettings) { s_settingsTrip = true; enterSettings(); }
                 else enterClear();
+            }
+            break;
+        }
+#endif
+#if defined(DONUT_LABS)
+        case AppState::DONUT_SET_TIME: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutSetTime::tick(t, now); });
+            const DonutSetTime::Tap st =
+                DonutSetTime::touch(tp.valid && !s_swallowTouch, tp.x, tp.y, now, tft.width(), tft.height());
+            if (tp.valid) lastTouch = now;
+            if (st == DonutSetTime::Tap::SET) {
+                char b[32];
+                Clock::formatClock(b, sizeof b);
+                Serial.printf("[donut] clock set by hand: %s (%s)\n", b, Settings::timeZoneName());
+                leaveDonutSetTime();
+            } else if (st == DonutSetTime::Tap::CANCEL) {
+                leaveDonutSetTime();
             }
             break;
         }
@@ -13097,6 +13150,7 @@ void loop() {
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
 #if defined(DONUT_LABS)
                         case SettingsRow::DONUT_ABOUT:   enterDonutAbout(true); break;
+                        case SettingsRow::DONUT_SET_TIME: enterDonutSetTime(false, AppState::SETTINGS); break;
                         case SettingsRow::DONUT_RESTART: uiSettingsSetConfirm(row); break;
 #endif
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
@@ -14345,6 +14399,13 @@ void loop() {
                     if (uiDeskHitClockEdge(tp.x, tp.y) > 0) Settings::cycleClockBackdrop();
                     else                                    Settings::cyclePrevClockBackdrop();
                     Theme::showToast(Settings::clockBackdropName(), "CLOCK BG", Theme::CYAN);
+#if defined(DONUT_LABS)
+                } else if (touchJustDown && uiDeskHitClock(tp.x, tp.y)) {
+                    // The middle of the clock: SET DATE & TIME, back here after.
+                    lastTouch = now;
+                    s_swallowTouch = true;
+                    enterDonutSetTime(false, AppState::DESK);
+#endif
                 } else if (edge && touchJustDown && !Settings::backgroundLocked()) {
                     lastTouch = now;
                     if (tp.x < ez) Settings::cyclePrevDeskBackground();

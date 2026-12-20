@@ -28,6 +28,7 @@ bool uiDeskHitBack(int x, int y, int screenW, int screenH);
 // A tap on the clock's left or right fifth: -1 or +1, the way an edge tap
 // turns the background over; 0 anywhere else.
 int  uiDeskHitClockEdge(int x, int y);
+bool uiDeskHitClock(int x, int y);   // the plate between its edges (Donut: opens SET DATE & TIME)
 // The gear at the bottom left: the DESK MODE page in Settings.
 bool uiDeskHitSettings(int x, int y, int screenW, int screenH);
 void uiDeskTapTimer(uint32_t now);

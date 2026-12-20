@@ -24,12 +24,15 @@
 #endif
 
 namespace DonutLogo {
-enum class Img : uint8_t { LOCKUP, DONUT_L, DONUT_S, WORDMARK };
+enum class Img : uint8_t { LOCKUP, DONUT_L, DONUT_S, WORDMARK, DONUT_M, DONUT_MS };
 int  width(Img img);
 int  height(Img img);
 // Draws the image with its top-left at (x, y). Index 0 (the artwork's black
 // background) is not drawn, so the logo sits on whatever is beneath it.
 void draw(TFT_eSPI& t, Img img, int x, int y);
+// The largest donut (L, M, MS, S) that fits availH, centred on cx in the
+// band [top, top + availH). Draws nothing if not even the small one fits.
+void drawFit(TFT_eSPI& t, int cx, int top, int availH, int pad = 6);
 }
 
 namespace DonutTheme {
@@ -59,6 +62,20 @@ namespace DonutAbout {
 void init(TFT_eSPI& t);
 void tick(TFT_eSPI& t, uint32_t now, bool capTouch);
 bool hitBack(int x, int y, int w, int h);
+}
+
+namespace DonutSetTime {
+// SET DATE & TIME: the board has no clock chip and the Donut build never
+// goes online for the time, so the owner sets it here. From Settings >
+// SYSTEM, from a tap on the DESK clock, and -- forced, with no CANCEL --
+// straight after every touch calibration.
+enum class Tap : uint8_t { NONE, SET, CANCEL };
+void init(TFT_eSPI& t, bool forced);
+void tick(TFT_eSPI& t, uint32_t now);
+// Every frame, with the touch as it is now: the -/+ buttons repeat while
+// held. Returns SET once the clock took the time, CANCEL on CANCEL.
+Tap touch(bool down, int x, int y, uint32_t now, int w, int h);
+bool forced();
 }
 
 namespace DonutBoot {
