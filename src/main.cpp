@@ -3917,6 +3917,50 @@ static const bool DEFAULT_TOUCH_USABLE = true;
 #endif
 
 static bool s_calRanThisBoot = false;   // for the RADIO report on the watch
+
+// DONUT LABS: the hand-back from calibration to the application, made
+// explicit and checked (docs/02-INVESTIGATION.md). The calibration drew
+// straight at the panel; everything after it draws into `frame` and is pushed
+// row by row, only where a row changed. So before the first frame goes out:
+//   - the panel must be in the rotation the frame was laid out for,
+//   - the frame must be the panel's size (the push would otherwise decline
+//     or skew every row),
+//   - the frame must hold a whole, cleared screen and the push must resend
+//     every row, so nothing of the calibration survives as stale rows,
+//   - and if there is no frame at all, the screens draw at the panel.
+// Every finding goes to the serial log, which is the first thing to read if
+// a board ever shows a frozen screen after calibration again.
+static void donutAfterCalibration() {
+#if !defined(CYD35) && !defined(CROWPANEL7) && !defined(TAB5)
+    if (tft.getRotation() != screenRotation) {
+        Serial.printf("[donut] calibration left rotation %u, restoring %u\n",
+                      (unsigned)tft.getRotation(), (unsigned)screenRotation);
+        tft.setRotation(screenRotation);
+    }
+    if (frameBufferOk && frame.created() && frame.buf()) {
+        if (frame.bufW() != tft.width() || frame.bufH() != tft.height()) {
+            Serial.printf("[donut] frame %ldx%ld != panel %dx%d, resizing in place\n",
+                          (long)frame.bufW(), (long)frame.bufH(), tft.width(), tft.height());
+            frame.resizeInPlace(tft.width(), tft.height());
+        }
+        frame.resetViewport();
+        frame.fillSprite(Theme::BG);
+        canvas = &frame;
+    } else {
+        Serial.println("[donut] no frame buffer after calibration: drawing straight at the panel");
+        frameBufferOk = false;
+        canvas = &tft;
+        tft.fillScreen(Theme::BG);
+    }
+    FramePush::invalidate();
+    Serial.printf("[donut] calibration done -> app: panel %dx%d rot %u, canvas %s, free %lu, largest %lu\n",
+                  tft.width(), tft.height(), (unsigned)tft.getRotation(),
+                  canvas == &frame ? "frame" : "panel",
+                  (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+#endif
+}
+
 static void runTouchCalibration() {
     // The calibration draws straight at the panel. On the boards whose frames
     // go out from a task of their own, the last one may still be on the wire:
@@ -3947,6 +3991,7 @@ static void runTouchCalibration() {
     // still 0 from boot, so with the power saver on, a calibration longer
     // than the screen timeout came back to a screen already dimmed.
     lastTouch = millis();
+    donutAfterCalibration();
 }
 
 #if defined(TAB5)
@@ -7607,6 +7652,10 @@ void setup() {
     // stays external on the C5 until something else makes room.
     heap_caps_malloc_extmem_enable(1u << 20);
 #endif
+    Serial.printf("[heap] before frame (%dx%d rot %u): free %lu, largest block %lu\n",
+                  tft.width(), tft.height(), (unsigned)tft.getRotation(),
+                  (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     const bool frameOk = frame.createSprite(tft.width(), tft.height());
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
@@ -7639,8 +7688,20 @@ void setup() {
         Serial.printf("[boot] second frame %s; push task %s\n", s_frameB ? "in PSRAM" : "NOT allocated", async ? "on" : "off");
     }
 #endif
+    Serial.printf("[heap] after frame: %s, free %lu, largest block %lu\n", frameOk ? "frame OK" : "NO FRAME",
+                  (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     if (!frameOk) {
         Serial.println("ERROR: frame buffer allocation failed (low memory)");
+        // DONUT LABS fix (see docs/02-INVESTIGATION.md). Upstream left
+        // `canvas` pointing at the sprite that was never created, so every
+        // screen after this drew into nothing and pushFrame() pushed nothing:
+        // whatever was last drawn straight at the panel -- the calibration's
+        // background -- stayed up forever while the board ran on underneath.
+        // Fail over to drawing straight at the panel, exactly as the rotate
+        // and OTA paths already do when the same allocation fails later.
+        frameBufferOk = false;
+        canvas = &tft;
 #if HAVE_NVS_ERASE
         if (bootCheckRan) {
             // The check's leftovers took the block. Once more, without it.
