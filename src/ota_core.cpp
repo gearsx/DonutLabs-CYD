@@ -204,7 +204,18 @@ bool updaterLayout() {
     return s_is == 1;
 }
 
+#if defined(DONUT_LABS)
+// DONUT LABS: no updates. Every update path (the boot check, UPDATE OVER
+// WIFI, a squad peer's Bluetooth image) fetches SquachWatch releases, which
+// either replace Donut Labs or are refused for the build name. And the boot
+// check's TLS handshake runs before the 76.8 KB frame buffer is allocated,
+// which upstream itself records as able to leave too little contiguous heap
+// for the frame (takeBootCheckSkip). Off: the rows hide themselves, the
+// boot check never runs, and no "update available" window can open.
+bool available() { return false; }
+#else
 bool available() { return updaterLayout() || esp_ota_get_next_update_partition(nullptr) != nullptr; }
+#endif
 
 const char* runningSlot() {
     const esp_partition_t* p = esp_ota_get_running_partition();
@@ -250,6 +261,9 @@ static bool verNewer(const char* a, const char* b) {   // a newer than b
 }
 
 void noteAvailable(const char* version, const char* who) {
+#if defined(DONUT_LABS)
+    (void)version; (void)who; return;   // see available()
+#endif
     if (!verNewer(version, runningVersion())) return;
     if (s_avail[0] && !verNewer(version, s_avail)) return;   // already know one as new
     if (*version == 'v' || *version == 'V') version++;
