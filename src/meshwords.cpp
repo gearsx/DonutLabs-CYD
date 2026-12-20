@@ -23,6 +23,7 @@
 //
 // THE CANNED LINES are the other way round: a message carries an INDEX, so
 // both ends must agree what index N means. Append only.
+#include "brand.h"
 #include "meshmsg.h"
 
 #if SQUACH_MESH
@@ -33,12 +34,12 @@ const char* const WORDS[] = {
     "ABDUCT",   "ACIDBURN", "ALIEN",    "AMBER",    "ANALOG",   "ANTENNA",
     "APOLLO",   "ARCADE",   "ARGON",    "ASTRO",    "ATLAS",    "AURORA",
     "AVALON",   "AXIOM",
-    "BACKDOOR", "BASILISK", "BAUD",     "BEACON",   "BIGFOOT",  "BINARY",
+    "BACKDOOR", "BASILISK", "BAUD",     "BEACON",   DL_STR("BIGRAM", "BIGFOOT"),  "BINARY",
     "BLACKICE", "BLUEBOX",  "BOOTLEG",  "BRAMBLE",  "BUFFER",   "BUNYIP",
     "BYPASS",
     "CABLE",    "CARRIER",  "CASSETTE", "CEREAL",   "CHANNEL",  "CHIPTUNE",
     "CIPHER",   "CIRCUIT",  "COBALT",   "CODEC",    "COMET",    "CONSOLE",
-    "CORTEX",   "COYOTE",   "CRASH",    "CRYPTID",  "CURSOR",   "CYBER",
+    "CORTEX",   "COYOTE",   "CRASH",    DL_STR("CRYSTAL", "CRYPTID"),  "CURSOR",   "CYBER",
     "DAEMON",   "DAVINCI",  "DECODER",  "DEEPWOOD", "DELTA",    "DIALTONE",
     "DIGITAL",  "DISKETTE", "DOGMAN",   "DOPPLER",  "DOVER",    "DRONE",
     "DUSK",     "DYNAMO",
@@ -77,7 +78,7 @@ const char* const WORDS[] = {
     "ROGUE",    "ROOTKIT",  "ROUTER",   "RUNWAY",   "RUSTLE",
     "SALVAGE",  "SATURN",   "SCANNER",  "SECTOR",   "SENTINEL", "SERVER",
     "SHADOW",   "SIGNAL",   "SILICON",  "SKUNKAPE", "SLEUTH",   "SMOKE",
-    "SONAR",    "SPECTRUM", "SQUACHY",  "STATIC",   "SUBNET",   "SYNTH",
+    "SONAR",    "SPECTRUM", DL_STR("SPROCKET", "SQUACHY"),  "STATIC",   "SUBNET",   "SYNTH",
     "TACHYON",  "TALON",    "TANGO",    "TELNET",   "TERMINAL", "TESLA",
     "THUNDER",  "TIMBER",   "TOKEN",    "TORRENT",  "TOTEM",    "TRACKER",
     "TRIGGER",  "TROJAN",   "TUNDRA",   "TURBO",    "TWILIGHT",
@@ -149,10 +150,10 @@ const char* const CANNED[] = {
     "On it.",
     "Not yet.",
     "Copy that.",
-    "Squatch out.",
+    DL_STR("Donut out.", "Squatch out."),
     "Big if true.",
     "Beep boop.",
-    "Stay squachy.",
+    DL_STR("Stay glazed.", "Stay squachy."),
 };
 const uint8_t CANNED_N = (uint8_t)(sizeof(CANNED) / sizeof(CANNED[0]));
 
@@ -166,7 +167,7 @@ const uint8_t CANNED_N = (uint8_t)(sizeof(CANNED) / sizeof(CANNED[0]));
 // of the message screen then work the same way, and the one you learn first
 // teaches the other.
 const char* const CANNED_TAB_NAME[CANNED_TABS] = {
-    "GOING", "SEEN", "SAFE", "ASK", "REPLY", "SQUACH",
+    "GOING", "SEEN", "SAFE", "ASK", "REPLY", DL_STR("DONUT", "SQUACH"),
 };
 
 // Each row is one tab: which CANNED indices it shows, in the order shown.

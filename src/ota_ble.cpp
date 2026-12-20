@@ -271,6 +271,9 @@ void doEnd() {
 bool available() { return OtaCore::available(); }
 
 bool begin() {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no online updates (see OtaCore::available())
+#endif
     if (s_state != State::OFF) return true;
     s_fail = Fail::NONE;
     if (!available())       { s_fail = Fail::WRITE_ERROR; return false; }

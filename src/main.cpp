@@ -2,6 +2,7 @@
 // Wires the state machine (DESIGN.md §9) across the UI modules
 // and the DetectionEngine.
 
+#include "brand.h"
 #include <Arduino.h>
 #include "serial_flush.h"
 #include <SPI.h>
@@ -6908,11 +6909,10 @@ static void printBootBanner() {
         snprintf(rst, sizeof(rst), "last reset: %s", resetReasonName());
         Serial.println("==================================================");
         Serial.println("  DONUT LABS  //  Designed. Tested. Glazed.");
-        Serial.printf ("  firmware %s  (SquachWatch %s, %s)\n",
-                       DONUT_FW_VERSION, DONUT_BASE_VERSION, SQW_ENV);
+        Serial.printf ("  firmware %s  (%s)\n", DONUT_FW_VERSION, SQW_ENV);
         Serial.println("  ESP32-2432S028 CYD  .  ST7789 320x240  .  XPT2046");
         Serial.printf ("  %s\n", rst);
-        Serial.println("  based on SquachWatch-CYD by skizzophrenic, GPL-3.0");
+        Serial.println("  free software, GPL-3.0, no warranty; contains code (c) skizzophrenic");
         Serial.println("==================================================");
     }
     if (false)
@@ -10059,7 +10059,7 @@ void loop() {
                 Serial.println("[keys] hotkey EXT");
                 Settings::toggleExtScreen();
                 Theme::showToast(Settings::extScreen() ? "EXT SCREEN ON" : "EXT SCREEN OFF",
-                                 Settings::extScreen() ? "Squachy is on the big one" : nullptr, Theme::CYAN);
+                                 Settings::extScreen() ? DL_STR("On the big screen", "Squachy is on the big one") : nullptr, Theme::CYAN);
             }
         }
     }
@@ -10437,6 +10437,10 @@ void loop() {
         if (MeshTalk::takeNudge(n)) {
             uint8_t mine[3] = { 0, 0, 0 };
             MeshMsg::parseVersion(OtaCore::runningVersion(), mine);
+#if defined(DONUT_LABS)
+            if (true)                                 Serial.println("[nudge] ignored: no online updates in this build");
+            else
+#endif
             if (!Settings::remoteUpdate())            Serial.println("[nudge] ignored: REMOTE UPDATE is off");
             else if (Security::locked())              Serial.println("[nudge] ignored: locked");
             else if (!MeshMsg::versionNewer(n.ver, mine)) Serial.println("[nudge] ignored: not newer than this build");
@@ -11086,6 +11090,25 @@ void loop() {
             if (g_devShotExt) { g_devShotExt = false; devShotDump(frameExt); }
 #endif
         }
+    }
+#endif
+#if defined(DONUT_LABS)
+    // DONUT LABS has no pet and no online updates. Every way into their
+    // screens is closed off at its button or row; this is the net under
+    // all of them, so a path that was missed lands on HOME, not on a
+    // mascot or an update screen.
+    switch (state) {
+        case AppState::DIARY:        case AppState::OUTFIT:
+        case AppState::OUTFIT_UNLOCK:
+        case AppState::SIGNAL:       case AppState::CRYPTID_GUIDE:
+        case AppState::UPDATE:       case AppState::WIFI_PASS:
+        case AppState::NUDGE:        case AppState::SQUAD_UPDATE:
+        case AppState::WIFI_NETS:    case AppState::WIFI_ADD:
+        case AppState::SYS_PROPS:
+            Serial.printf("[donut] state %d is not in this build: HOME\n", (int)state);
+            enterClear();
+            break;
+        default: break;
     }
 #endif
 #if defined(BOOT_SIGNAL)
@@ -12902,7 +12925,7 @@ void loop() {
                         case SettingsRow::EXT_SCREEN:
                             Settings::toggleExtScreen();
                             Theme::showToast(Settings::extScreen() ? "EXT SCREEN ON" : "EXT SCREEN OFF",
-                                             Settings::extScreen() ? "Squachy is on the big one" : nullptr, Theme::CYAN);
+                                             Settings::extScreen() ? DL_STR("On the big screen", "Squachy is on the big one") : nullptr, Theme::CYAN);
                             break;
                         case SettingsRow::PRIVACY:
                             Settings::togglePrivacyMode();
@@ -13584,7 +13607,7 @@ void loop() {
                         memset(pass, 0, sizeof pass);
                         uiSquadUpdateSent(r == MeshTalk::Send::OK, now);
                         if (r == MeshTalk::Send::NOT_READY)    Theme::showToast("CAN'T SEND", "Messages need a phrase first", Theme::AMBER);
-                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", DL_STR("Turn TRANSMIT on in MESH", "Turn TRANSMIT on in SquachMesh"), Theme::AMBER);
                         else if (r != MeshTalk::Send::OK)      Theme::showToast("CAN'T SEND", "WiFi password too long to share", Theme::AMBER);
                         break;
                     }
@@ -13616,7 +13639,7 @@ void loop() {
                     case InviteHit::ACCEPT: {
                         const MeshTalk::Send r = MeshTalk::inviteAccept(now);
                         if (r == MeshTalk::Send::TRANSMIT_OFF) {
-                            Theme::showToast("CAN'T ANSWER", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                            Theme::showToast("CAN'T ANSWER", DL_STR("Turn TRANSMIT on in MESH", "Turn TRANSMIT on in SquachMesh"), Theme::AMBER);
                             MeshTalk::inviteCancel();
                             enterClear();
                         }
@@ -13662,8 +13685,8 @@ void loop() {
                         if (!mac) break;
                         const MeshTalk::Send r = MeshTalk::inviteStart(mac, uiSquadSelectedName(), now);
                         if (r == MeshTalk::Send::OK)            enterInvite();
-                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast("NO PHRASE TO SHARE", "Set one under SQUACHMESH first", Theme::AMBER);
-                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast("NO PHRASE TO SHARE", DL_STR("Set one under MESH first", "Set one under SQUACHMESH first"), Theme::AMBER);
+                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", DL_STR("Turn TRANSMIT on in MESH", "Turn TRANSMIT on in SquachMesh"), Theme::AMBER);
                         else                                     Theme::showToast("CAN'T START", "Try again in a moment", Theme::AMBER);
                         break;
                     }

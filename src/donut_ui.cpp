@@ -510,12 +510,9 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
     t.drawFastHLine(textX, y, w - textX - 8, Theme::PURPLE);
     y += 4;
 
-    char buf[56];
     struct Row { const char* k; const char* v; };
-    snprintf(buf, sizeof buf, "%s", DONUT_BASE_VERSION);
     const Row rows[] = {
         { "FIRMWARE", "Donut Labs " DONUT_FW_VERSION },
-        { "BASED ON", nullptr },          // filled from buf below
         { "BOARD",    "ESP32-2432S028 CYD" },
         { "DISPLAY",  "2.8in ST7789 320x240" },
         { "TOUCH",    capTouch ? "capacitive CST816" : "XPT2046 resistive" },
@@ -525,19 +522,16 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
     for (const Row& r : rows) {
         if (y + 9 > bottom - 30) break;
         textAt(t, textX, y, r.k, Theme::PURPLE);
-        if (r.v) textAt(t, textX + 58, y, r.v, Theme::WHITE);
-        else {
-            char b2[72];
-            snprintf(b2, sizeof b2, "SquachWatch %s", buf);
-            textAt(t, textX + 58, y, b2, Theme::WHITE);
-        }
+        textAt(t, textX + 58, y, r.v, Theme::WHITE);
         y += 10;
     }
-    // Credits: the original project first. GPL-3.0 travels with the code.
+    // The legal notice GPL-3.0 section 5(d) asks an interactive program to
+    // show: copyright, licence, no warranty. It names the author whose code
+    // this contains; it carries no other product's name.
     y += 2;
     const char* credits[] = {
-        "Built on SquachWatch-CYD by",
-        "skizzophrenic (GPL-3.0).",
+        "GPL-3.0 licence. NO WARRANTY.",
+        "Contains code (c) skizzophrenic.",
         "Libs: TFT_eSPI, NimBLE, XPT2046.",
     };
     for (const char* c : credits) {

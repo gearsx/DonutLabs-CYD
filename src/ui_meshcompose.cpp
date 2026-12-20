@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the SquachMesh message screen. See include/ui_meshcompose.h.
+#include "brand.h"
 #include "ui_meshcompose.h"
 
 #if SQUACH_MESH
@@ -104,7 +105,7 @@ static void printFit(TFT_eSPI& t, const char* s, int maxW) {
 // Held to 36 characters. Portrait is 240 wide and these start 8 in, so 38 is
 // the most that fits; the first versions ran to 41 and lost their last words
 // off the edge -- "you can read, not repl" -- which the emulator caught.
-const char* const NEED_PHRASE  = "Set a phrase: SQUACHMESH > PHRASE.";
+const char* const NEED_PHRASE  = DL_STR("Set a phrase: MESH > PHRASE.", "Set a phrase: SQUACHMESH > PHRASE.");
 const char* const TRANSMIT_OFF = "TRANSMIT off: can read, not reply.";
 const char* const SENDING      = "Sending, for thirty seconds.";
 const char* const SEND_FAILED  = "Could not send. Try again.";
@@ -743,8 +744,14 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         // "?" replays the tutorial. Top right, level with the title, where
         // nothing else on this screen can be reached for by mistake.
         if (!tut) {
+#if defined(DONUT_LABS)
+            // No tutorial in this build (it is a visiting mascot's scene):
+            // no "?", and EMOTE takes its corner.
+            s_help = { (int16_t)(w - 4), 2, 0, 0 };
+#else
             s_help = { (int16_t)(w - 4 - 30), 2, 30, 20 };
             Theme::drawButton(t, s_help.x, s_help.y, s_help.w, s_help.h, "?", false);
+#endif
             // The emotes, beside it. It was a small smiley, which nobody found;
             // now it is a full-width button, filled, and says what it is --
             // the one thing on this screen most people came for.

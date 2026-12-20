@@ -1,4 +1,5 @@
 // ALLEY CAT background -- see include/alley_bg.h. Pixel art by Alley Cat.
+#include "brand.h"
 #include "alley_bg.h"
 #include "pack_shelf.h"
 
@@ -148,7 +149,7 @@ const char* validate() {
     if (!srcRead(0, h, HEAD)) return "too short";
     auto u16 = [&](int o) { return (uint16_t)(h[o] | (h[o + 1] << 8)); };
     auto u32 = [&](int o) { return (uint32_t)u16(o) | ((uint32_t)u16(o + 2) << 16); };
-    if (memcmp(h, "SQPK", 4) != 0)                  return "not a SquachWatch pack";
+    if (memcmp(h, "SQPK", 4) != 0)                  return DL_STR("not a Donut Labs pack", "not a SquachWatch pack");
     if (u16(4) != 1 || u16(6) != HEAD)              return "a newer pack version";
     if (h[23] != KIND_ALLEY)                        return "not the ALLEY CAT pack";
     if (u16(8) != BG_W || u16(10) != BG_H)          return "picture is the wrong size";

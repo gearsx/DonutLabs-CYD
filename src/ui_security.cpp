@@ -9,7 +9,13 @@
 static const int TOP_MARGIN = 16;
 static int g_scroll = 0;
 
+#if defined(DONUT_LABS)
+// REMOTE UPDATE is the last row: no online updates in this build, so it is
+// left off the end of the list.
+static uint8_t rowCount() { return (uint8_t)SecurityRow::REMOTE_UPDATE; }
+#else
 static uint8_t rowCount() { return (uint8_t)SecurityRow::COUNT; }
+#endif
 static SecurityRow rowAt(uint8_t i) { return (SecurityRow)i; }
 
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {

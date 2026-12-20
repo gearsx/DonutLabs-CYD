@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the SquachMesh consent gate. See include/ui_meshwarn.h.
+#include "brand.h"
 #include "ui_meshwarn.h"
 
 #if SQUACH_MESH
@@ -26,7 +27,7 @@ namespace {
 // meshtalk.cpp). That is a real disclosure and it goes on this screen, not in
 // a menu note somebody may never read.
 const char* const PARAS[] = {
-    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and your Squachy's name and outfit.",
+    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and " DL_STR("this board's mesh name.", "your Squachy's name and outfit.") "",
     "Anyone nearby with a scanner can log that address with a time and a place. Because it never changes, those sightings join up into a record of where you have been.",
     "The same trick this device warns you about.",
     "Messages are encrypted. That you sent one is not.",
@@ -60,7 +61,7 @@ const uint16_t WARN_RED = 0xA000;
 void drawAsWindow(TFT_eSPI& t) {
     const int w = t.width(), h = t.height();
     const int wx = WIN_M, ww = w - 2 * WIN_M;
-    int y = Theme::drawWin95Window(t, wx, WIN_M, ww, h - 2 * WIN_M, "SquachMesh");
+    int y = Theme::drawWin95Window(t, wx, WIN_M, ww, h - 2 * WIN_M, DL_STR("MESH", "SquachMesh"));
     const int tx = wx + 12, tw = ww - 24;
     t.setTextWrap(false);
 
@@ -91,7 +92,7 @@ void drawAsWindow(TFT_eSPI& t) {
     buttonGeom(t, yesX, noX, by);
     // The question, in bold the way Win95 drew one: the same word twice, a
     // pixel apart.
-    const char* q = "Turn on SquachMesh?";
+    const char* q = DL_STR("Turn on MESH?", "Turn on SquachMesh?");
     const int qx = (w - t.textWidth(q)) / 2, qy = by - t.fontHeight() - 8;
     t.setCursor(qx, qy);     t.print(q);
     t.setTextColor(Theme::BLACK);   // transparent: the second pass only thickens
@@ -124,7 +125,7 @@ void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
     t.setCursor(8, 6);
-    t.print("SQUACHMESH");
+    t.print(DL_STR("MESH", "SQUACHMESH"));
 
     t.setTextSize(1);
     t.setTextColor(Theme::AMBER, Theme::BG);
@@ -159,7 +160,7 @@ void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     // The question sits with the buttons rather than at the top, so whatever
     // is being answered is the last thing read before answering it.
     t.setTextColor(Theme::CYAN, Theme::BG);
-    const char* q = "Turn on SquachMesh?";
+    const char* q = DL_STR("Turn on MESH?", "Turn on SquachMesh?");
     t.setCursor((w - t.textWidth(q)) / 2, by - 14);
     t.print(q);
 

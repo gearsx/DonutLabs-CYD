@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the ADD TO SQUAD screen. See ui_invite.h.
 #if SQUACH_MESH
+#include "brand.h"
 #include "ui_invite.h"
 #include "theme.h"
 #include "settings.h"
@@ -166,7 +167,7 @@ void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         case InviteState::FAILED:
             if (s_showPhrase) {
                 centred(t, y, Theme::WHITE, "Read this out. They type it");
-                centred(t, y + Theme::bodyY(12), Theme::WHITE, "under SQUACHMESH, PHRASE.");
+                centred(t, y + Theme::bodyY(12), Theme::WHITE, DL_STR("under MESH, PHRASE.", "under SQUACHMESH, PHRASE."));
                 // Five words on two lines, big enough to read across a table.
                 {
                     const char* p = MeshTalk::phrase();

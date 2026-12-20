@@ -18,6 +18,7 @@
 // paths: the room goes to the two windows.
 // The Tab5 has its own screens (ui_sensing_tab5.cpp), the sensing app's.
 #if defined(SENSE_CYD_APP) && !defined(TAB5) && !defined(SENSE_TAB5_SIM)   // SENSE_TAB5_SIM: the emulator draws the Tab5 screens
+#include "brand.h"
 #include "ui_sensing_cyd.h"
 #include "sense_store.h"
 #include "sense_cyd.h"
@@ -410,7 +411,7 @@ void tileRow(TFT_eSPI& t, uint32_t now) {
 }
 
 void stripRain(TFT_eSPI& t, uint32_t now, int x0, int y0, int w, int h, int score, int rate, bool surge, const char* word) {
-    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~SASQUACH";
+    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~" DL_STR("DONUTLABS", "SASQUACH");
     const int GLN = sizeof(GLYPHS) - 1, cw = 7, ch = 9;
     const int cols = w / cw, rows = h / ch;
     const float speed = 0.004f + score / 9000.0f;

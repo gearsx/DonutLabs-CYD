@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the SQUACHY-DEX screen. See ui_dex.h.
+#include "brand.h"
 #include "ui_dex.h"
 #include "dex.h"
 #include "theme.h"
@@ -230,7 +231,7 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
         for (uint8_t i = 0; i < nh && ty + lh <= p2b; i++) { t.setCursor(tx, ty); t.print(hab[i]); ty += lh; }
         ty += 3;
         if (ty + 2 * lh <= p2b) {
-            t.setTextColor(Theme::CYAN, panelFill()); t.setCursor(tx, ty); t.print("SQUACHY SAYS"); ty += lh;
+            t.setTextColor(Theme::CYAN, panelFill()); t.setCursor(tx, ty); t.print(DL_STR("FIELD NOTES", "SQUACHY SAYS")); ty += lh;
             t.setTextColor(Theme::AMBER, panelFill());
             for (uint8_t i = 0; i < ns && ty + lh <= p2b; i++) { t.setCursor(tx, ty); t.print(say[i]); ty += lh; }
         }

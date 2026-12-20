@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the messages tutorial. See include/meshtutor.h.
+#include "brand.h"
 #include "meshtutor.h"
 
 #if SQUACH_MESH
@@ -39,7 +40,7 @@ const char* body(Step s) {
         case Step::PHRASE:
             return "Only boards that share a five-word phrase can read each other. One of you "
                    "ROLLs a phrase and reads it out; the other ENTERs the same words. "
-                   "SQUACHMESH > PHRASE.";
+                   DL_STR("MESH > PHRASE.", "SQUACHMESH > PHRASE.");
         case Step::PRIVACY:
             return "Messages are encrypted, but anyone scanning can see that you sent one. "
                    "Reading needs DETECT; sending needs TRANSMIT.";
@@ -63,7 +64,11 @@ inline int iabs(int a) { return a < 0 ? -a : a; }
 
 } // namespace
 
+#if defined(DONUT_LABS)
+void start()           {}   // DONUT LABS: the tutorial is a visiting mascot's scene; none here
+#else
 void start()           { s_step = Step::VISIT; }
+#endif
 void stop()            { s_step = Step::OFF; s_cardOn = false; }
 bool active()          { return s_step != Step::OFF; }
 Step step()            { return s_step; }

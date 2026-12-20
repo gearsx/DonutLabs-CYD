@@ -1,5 +1,9 @@
 // SquachWatch-CYD — Squachy implementation
+#include "brand.h"
 #include "squachy.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include "sound.h"
 #include "theme.h"
 #include "signatures.h"
@@ -998,6 +1002,9 @@ static void say(const char* line, uint32_t ms) {
 
 // Alley Cat's cat (src/alley/alley_cat.cpp), as her MeowKit build has them.
 bool companionAnchors(int& headX, int& headY, int& handX, int& handY) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_lastCx < -5000) return false;
     headX = s_socketHeadX;
     headY = s_socketHeadY;
@@ -1007,10 +1014,16 @@ bool companionAnchors(int& headX, int& headY, int& handX, int& handY) {
 }
 
 bool speechActive(uint32_t now) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     return bubbleText && int32_t(bubbleUntil - now) > 0;
 }
 
 bool tryCompanionLine(const char* line, uint32_t now) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (!line || !*line || s_onboardActive || speechActive(now)) return false;
     // Her lines come off the card into her own buffers, which she reuses
     // (and which go when she does); the bubble keeps the pointer, so it
@@ -1126,7 +1139,7 @@ static const char* const JUGGLE_LINES[] = {
 };
 
 static const char* const NICKNAMES[] = {
-    "SQUACHY", "BIGSY", "FOOTS", "STOMPER", "SHADOW",
+    DL_STR("DONUT", "SQUACHY"), "BIGSY", "FOOTS", "STOMPER", "SHADOW",
     "TRACKER", "CHONK", "WOODS", "YETI", "SASSY",
 };
 static const uint8_t NICKNAMES_N = sizeof(NICKNAMES) / sizeof(NICKNAMES[0]);
@@ -1658,6 +1671,9 @@ void catchContext(const char* regular, bool newRegular, bool nemesis, bool newCl
 
 void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCount,
              int8_t rssi, Confidence conf) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     uint32_t now = millis();
     lastInteraction = now;
     switch (evt) {
@@ -1954,6 +1970,9 @@ static int footBottom() {
 float lastScale() { return s_lastScale; }
 
 bool lastFootprint(int& cx, int& halfW, int& top, int& bot) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_lastCx < -5000) return false;
     cx    = s_lastCx;
     halfW = (int)(24 * s_lastScale);
@@ -1965,6 +1984,9 @@ bool lastFootprint(int& cx, int& halfW, int& top, int& bot) {
 static uint32_t s_grabAt = 0;   // the last time a finger said where he is
 
 void grabTo(int x, int y) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     const uint32_t now = millis();
     // How fast the finger is going, half from this frame and half from the
     // ones before, so one jittery sample on a resistive panel cannot throw
@@ -2009,9 +2031,16 @@ static void launch(float vx, float vy, uint32_t now) {
     Sound::play(Sound::Id::THROW);
 }
 
+#if defined(DONUT_LABS)
+bool thrown() { return false; }   // DONUT LABS: no pet
+#else
 bool thrown() { return s_thPhase != Throw::NONE; }
+#endif
 
 void toss(int8_t dir) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     if (s_onboardActive || s_lastCx <= -9999) return;
     launch(dir >= 0 ? 0.55f : -0.55f, -1.05f, millis());
 }
@@ -2079,6 +2108,9 @@ void setTempo(uint8_t pct) {
 }
 
 void startShowOff() {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     s_showOff   = true;
     s_showStart = millis();
     s_showIdx   = 0xFF;          // no step armed yet, so the first one arms
@@ -2109,9 +2141,16 @@ void stopShowOff() {
     bubbleUntil = 0;
 }
 
+#if defined(DONUT_LABS)
+bool showOffActive() { return false; }   // DONUT LABS: no pet
+#else
 bool showOffActive() { return s_showOff; }
+#endif
 
 bool hitTest(int x, int y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     // Generous fixed bounding box (not a pixel-perfect silhouette
     // test) sized off his last known position/scale — good enough for
     // a fingertip, and matches how forgiving every other tap target in
@@ -2141,6 +2180,9 @@ void noteTapAt(int x, int y) {
 }
 
 void flick(int8_t dir) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     if (s_grabbed || s_onboardActive) return;
     s_flickStart = millis();
     s_flickDir   = dir >= 0 ? 1 : -1;
@@ -2160,12 +2202,18 @@ static int  lastBubbleX = 0, lastBubbleY = 0, lastBubbleW = 0, lastBubbleH = 0;
 static bool hadBubble   = false;
 static int16_t s_ownBX = 0, s_ownBY = 0, s_ownBW = 0, s_ownBH = 0;   // see tick()'s erase
 bool ownBubble(int& x, int& y, int& w, int& h) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_ownBW <= 0 || s_ownBH <= 0) return false;
     x = s_ownBX; y = s_ownBY; w = s_ownBW; h = s_ownBH;
     return true;
 }
 
 bool reacting() {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     return (s_ownBW > 0 && s_ownBH > 0) || thrown() || s_grabbed || s_dangle ||
            (int32_t)(millis() - s_petFxUntil) < 0;
 }
@@ -2544,10 +2592,16 @@ void replayIntro() {
 }
 
 bool onboardingActive() {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     return s_onboardActive;
 }
 
 bool onboardingTapAdvance(int x, int y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     (void)x; (void)y;   // any tap advances now, not just one landing on the bubble
     if (!s_onboardActive) return false;
     advanceOnboarding();
@@ -2643,6 +2697,9 @@ void unlockWolfPelt() {
 }
 
 bool consumeOutfitUnlock(uint8_t& outIdx) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_outfitQueueN == 0) return false;
     outIdx = s_outfitQueue[0];
     for (uint8_t i = 1; i < s_outfitQueueN; i++) s_outfitQueue[i - 1] = s_outfitQueue[i];
@@ -2780,6 +2837,9 @@ static const DayMilestone DAY_MILESTONES[] = {
 };
 
 const char* takeDayLine() {
+#if defined(DONUT_LABS)
+    return nullptr;   // DONUT LABS: no pet
+#endif
     if (!Clock::isSet()) return nullptr;
     static char buf[96];
     const uint32_t day = Clock::localDay();
@@ -2810,7 +2870,11 @@ const char* takeDayLine() {
 }
 
 
+#if defined(DONUT_LABS)
+void announce(const char* text) { (void)text; }   // DONUT LABS: no pet
+#else
 void announce(const char* text) { if (text && text[0]) say(text, 6000); }
+#endif
 
 void unlockPet() {
     ensurePrefsLoaded();
@@ -2827,6 +2891,9 @@ void unlockPet() {
 }
 
 bool consumePetUnlockCard() {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (!s_petCardPending) return false;
     s_petCardPending = false;
     // Marked seen when it is handed out rather than when the card is
@@ -2842,10 +2909,18 @@ bool consumePetUnlockCard() {
 // ALLEY CAT can be out: earned (Neo's deja vu cat) and her pack on the card.
 static bool alleyCatOut() { return Settings::alleyUnlocked() && AlleyBg::ready(); }
 
+#if defined(DONUT_LABS)
+bool petUnlocked() { return false; }   // DONUT LABS: no pet
+#else
 bool petUnlocked() { ensurePrefsLoaded(); return s_petUnlocked; }
+#endif
 bool clippyUnlocked() { ensurePrefsLoaded(); return s_clippyUnlocked; }
 bool toasterUnlocked() { ensurePrefsLoaded(); return s_toasterUnlocked; }
+#if defined(DONUT_LABS)
+bool anyPetUnlocked() { return false; }   // DONUT LABS: no pet
+#else
 bool anyPetUnlocked() { ensurePrefsLoaded(); return s_petUnlocked || s_clippyUnlocked || s_toasterUnlocked || s_ballUnlocked || s_meatyUnlocked || s_mothmanUnlocked || alleyCatOut(); }
+#endif
 bool meatyUnlocked() { ensurePrefsLoaded(); return s_meatyUnlocked; }
 bool ballUnlocked() { ensurePrefsLoaded(); return s_ballUnlocked; }
 bool ballPetOn() { ensurePrefsLoaded(); return s_ballUnlocked && (PetId)s_petSel == PetId::BALL && !s_jailLeft; }
@@ -2995,6 +3070,9 @@ void relockMeaty() {
 }
 
 bool mouthPoint(int& x, int& y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_lastCx <= -9999) return false;
     // drawBody() puts the mouth S(19) under the head's top line.
     x = s_lastCx;
@@ -3046,7 +3124,11 @@ void noteSettingsOpened() {
     if (!n || now - first > 30000) { first = now; n = 0; }
     if (++n >= 5) { n = 0; unlockClippy("It looks like you're lost."); }
 }
+#if defined(DONUT_LABS)
+bool petEnabled() { return false; }   // DONUT LABS: no pet
+#else
 bool petEnabled()  { ensurePrefsLoaded(); return s_petSel != 0;  }
+#endif
 
 PetId petChoice() {
     ensurePrefsLoaded();
@@ -3092,7 +3174,11 @@ void togglePet() {
     s_petPrefs.putUChar("petSel", s_petSel);
 }
 
+#if defined(DONUT_LABS)
+bool isHeld() { return false; }   // DONUT LABS: no pet
+#else
 bool isHeld() { return s_grabbed || s_dangle; }
+#endif
 
 // The owl on the FIRE background asked WHAT REEKS?! and got tapped for it.
 // Like the shark, not silent the second time: the owl is always right.
@@ -3120,6 +3206,9 @@ static bool chained() { return s_jailLeft || ballPetOn(); }
 static uint32_t s_ballToastAt = 0;        // the "new pet" toast, due after the ball has said goodbye
 
 bool jailed() {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_ballToastAt && (int32_t)(millis() - s_ballToastAt) >= 0) {
         s_ballToastAt = 0;
         Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
@@ -3169,6 +3258,9 @@ void jailFree() {
 bool takeJailFreed() { const bool f = s_jailFreed; s_jailFreed = false; return f; }
 
 bool chainPoint(int& x, int& y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (!s_chainAt || millis() - s_chainAt > 300) return false;
     x = s_chainX; y = s_chainY;
     return true;
@@ -8062,6 +8154,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
 void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const char* line,
                 bool talking, int wanderRangePx, bool waving, int bubbleGap, bool laughing,
                 bool listening, bool bubbleTail, VisitPose pose) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     // This cameo is placed by callers that have already reserved room, so
     // there is no region to clamp against.
     s_cameo = true;
@@ -8212,12 +8307,18 @@ void deferBubble(bool on) { s_bubbleDefer = on; }
 // The FONTS page's preview: his bubble exactly as he would say `text`, with
 // no tail and the pop already over.
 void drawSampleBubble(TFT_eSPI& t, int cx, int topY, const char* text) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     speechFace(t, text);
     drawBubbleIn(t, cx, topY, text, bubbleStart + BUBBLE_POP_MS, false, NO_TAIL);
     Theme::bubbleFontOff(t);
     t.setTextSize(1);
 }
 void drawGuestBubble(TFT_eSPI& t, int cx, int bottomY, const char* text, uint32_t now, int tailX) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     if (!text || !text[0]) return;
     const int top = bottomY - bubbleHeight(t, text) - 4;
     drawBubble(t, cx, top, text, now, false, tailX);
@@ -8252,6 +8353,9 @@ void redrawOwnBubble(TFT_eSPI& t, uint32_t now) {
     drawBubble(t, s_ownCx, s_ownTopY, s_ownLine, now, true, s_ownTail);
 }
 void drawDeferredBubble(TFT_eSPI& t, uint32_t now) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     if (!s_deferLine) return;
     drawBubble(t, s_deferCx, s_deferY, s_deferLine, now, false, s_deferTail);
     s_deferLine = nullptr;
@@ -8330,6 +8434,19 @@ static void drawPartyFx(TFT_eSPI& t, uint32_t now, int topY, int availHeight, bo
 void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
           bool advance, float minScale, bool scanningFx, int wanderRangePx,
           uint8_t sizePct) {
+#if defined(DONUT_LABS)
+    // DONUT LABS: no pet. The space it stood in carries the Donut mark,
+    // still, centred: the large one where it fits, the small one otherwise.
+    {
+        (void)now;
+        using namespace DonutLogo;
+        const Img img = (availHeight >= height(Img::DONUT_L) + 8) ? Img::DONUT_L : Img::DONUT_S;
+        if (availHeight >= height(img)) {
+            draw(t, img, cx - width(img) / 2, topY + (availHeight - height(img)) / 2);
+        }
+        return;   // DONUT LABS: no pet
+    }
+#endif
     s_topLimit = topY;
     if (s_petsDirtyAt && now - s_petsDirtyAt >= 1500) {
         s_petsDirtyAt = 0;

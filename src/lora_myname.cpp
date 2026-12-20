@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the name this board goes by on LoRa. See include/lora_myname.h.
+#include "brand.h"
 #include "lora_myname.h"
 #include <string.h>
 
@@ -16,7 +17,7 @@ bool blank(const char* s) {
 const char* longName(const char* custom, const char* nick) {
     if (!blank(custom)) return custom;
     if (!blank(nick))   return nick;
-    return "SQUACHY";
+    return DL_STR("DONUT", "SQUACHY");
 }
 
 void shortName(const char* customShort, const char* longName, char* out, size_t cap) {
@@ -28,7 +29,7 @@ void shortName(const char* customShort, const char* longName, char* out, size_t 
     if (!blank(customShort)) {
         src = customShort;
         while (*src == ' ') src++;
-    } else if (!longName || !*longName || !strcmp(longName, "SQUACHY")) {
+    } else if (!longName || !*longName || !strcmp(longName, DL_STR("DONUT", "SQUACHY"))) {
         src = "SQWT";
     } else {
         src = longName;

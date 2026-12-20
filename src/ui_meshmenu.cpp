@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the SquachMesh menu. See include/ui_meshmenu.h.
+#include "brand.h"
 #include "ui_meshmenu.h"
 
 #if SQUACH_MESH
@@ -90,7 +91,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     Theme::restorePalette(saved);
     Theme::dimRegion(t, 0, 0, w, h, 128);
 
-    Theme::drawListHeading(t, "SQUACHMESH", Theme::VAPOR_PINK);
+    Theme::drawListHeading(t, DL_STR("MESH", "SQUACHMESH"), Theme::VAPOR_PINK);
 
     int top, rowH;
     geom(t, top, rowH);

@@ -1,4 +1,5 @@
 // SquachWatch-CYD — settings screen implementation
+#include "brand.h"
 #include "ui_settings.h"
 #include "gnss.h"
 #if !defined(ESP32)
@@ -389,6 +390,9 @@ static bool donutHiddenRow(SettingsRow r) {
         // Saved WiFi networks exist only for the firmware update, which
         // the Donut build does not have (OtaCore::available()).
         case SettingsRow::WIFI_NETWORKS:
+        // Visiting mascots on the desk: there is no pet to visit.
+        case SettingsRow::DESK_SQUAD: case SettingsRow::DESK_CROWD:
+        case SettingsRow::DESK_VISIT:
             return true;
         default:
             return false;
@@ -854,9 +858,9 @@ static void rowPanel(TFT_eSPI& t, int w, int y, int hgt);   // below, with the o
 // The preview: a box with a sample of the kind moved last, drawn by the same
 // code that draws the real thing, so what it shows is what the screens get.
 #if defined(SQW_SMALL)
-static const char* const PREVIEW_TEXT = "Squachy spotted a tracker tagging along. Pick a row to see where it went.";
+static const char* const PREVIEW_TEXT = DL_STR("Tracker spotted tagging along.", "Squachy spotted a tracker tagging along.") " Pick a row to see where it went.";
 #else
-static const char* const PREVIEW_TEXT = "Squachy spotted a tracker tagging along. Tap a row to see where it went.";
+static const char* const PREVIEW_TEXT = DL_STR("Tracker spotted tagging along.", "Squachy spotted a tracker tagging along.") " Tap a row to see where it went.";
 #endif
 static const char* const PREVIEW_SAY  = "Like this?";
 static const char* const PREVIEW_PET  = "Me next!";
@@ -2192,7 +2196,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         }
         case SettingsRow::SQUACHMESH:
-            label = "SQUACHMESH";
+            label = DL_STR("MESH", "SQUACHMESH");
             value = Settings::meshSummary();
             break;
 #endif
@@ -2229,7 +2233,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = Settings::seasonal() ? "AUTO" : "OFF";
             break;
         case SettingsRow::VIEW_DIARY:
-            label = "SQUACHY'S DIARY";
+            label = DL_STR("DIARY", "SQUACHY'S DIARY");
             break;
         case SettingsRow::BINGO: {
             label = "BINGO";
@@ -2239,7 +2243,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         }
         case SettingsRow::CRYPTID_GUIDE:
-            label = "CRYPTID FIELD GUIDE";
+            label = DL_STR("FIELD GUIDE", "CRYPTID FIELD GUIDE");
             value = Squachy::mothmanUnlocked() ? "1/1 >" : "0/1 >";
             break;
         case SettingsRow::DEX: {

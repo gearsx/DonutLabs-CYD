@@ -589,6 +589,9 @@ static void clipSay(const char* line, uint32_t now, bool caught) {
 }
 
 bool clippyHit(int x, int y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     x /= s_k; y /= s_k;
     if (ballOut(pnow(millis()))) return ballHit(x, y);
     if (toasterOn()) return toasterHit(x, y);
@@ -627,6 +630,9 @@ bool clippyCenter(int& x, int& y) {
 }
 
 void clippyGrab(int x, int y, uint32_t now) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     now = pnow(now);
     x /= s_k; y /= s_k;
     if (ballOut(now)) { s_jGrab = true; return; }
@@ -1072,6 +1078,9 @@ static void bubble(TFT_eSPI& t, int x, int y, int screenW, const char* s);   // 
 #include "pet_yeti.inc"
 
 void drawSampleBalloon(TFT_eSPI& t, int x, int y, int w, const char* text) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     const int k = s_k, ceil = s_balloonCeil;
     s_k = 1; s_balloonCeil = 0;
     petBalloon(t, text, x, y, w, t.width(), t.height());
@@ -1079,6 +1088,9 @@ void drawSampleBalloon(TFT_eSPI& t, int x, int y, int w, const char* text) {
 }
 
 void drawHeldBalloons(TFT_eSPI& t) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     const int k = s_k;
     s_k = 1;
     // The face is petBalloon()'s and bubble()'s own: on the 3.5in, font 2 --
@@ -1094,6 +1106,9 @@ void drawHeldBalloons(TFT_eSPI& t) {
 }
 
 bool drawnAt(int& x, int& y) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (s_cX > -100) { x = s_cX; y = s_cY; return true; }
     if (s_tX > -100) { x = s_tX; y = s_tY; return true; }
     if (s_mX > -100) { x = s_mX - MW_SW / 2; y = s_mY - MW_SH; return true; }
@@ -1118,6 +1133,9 @@ static bool mothmanOut() {
 // Wings first, then the body over their roots, then the red eyes. Powered,
 // the wings go red, beat faster and a ring pulses round him.
 void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powered) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     const uint16_t wing = powered ? 0xA165 : 0x51ED;
     const uint16_t shade = powered ? 0x5825 : 0x2947;
     const int flap = (int)(3.0f * sinf(now / (powered ? 40.0f : 95.0f)));
@@ -1139,6 +1157,9 @@ void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powere
 
 // On the DESK clock he hangs from the plate's edge by two legs.
 void drawMothmanPerch(TFT_eSPI& t, int x, int y, uint32_t now) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     if (!mothmanOut()) return;
     const int k = 1;
     t.drawLine(x - 3, y, x - 3, y + 7, 0x51ED);
@@ -1149,6 +1170,9 @@ void drawMothmanPerch(TFT_eSPI& t, int x, int y, uint32_t now) {
 // The tap is his whenever it lands on him, so a second tap mid-swoop does
 // not fall through to Squachy; only a fresh swoop chirps.
 bool mothmanTap(int x, int y, uint32_t now) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     now = pnow(now);
     if (!mothmanOut() || !s_mothDrawnAt || now - s_mothDrawnAt > 250 ||
         abs(x - s_mothX) > 18 * s_k || abs(y - s_mothY) > 12 * s_k) return false;
@@ -1344,6 +1368,9 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
 
 
 void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
+#if defined(DONUT_LABS)
+    return;   // DONUT LABS: no pet
+#endif
     now = pnow(now);
     // ALLEY CAT is drawn by her own code (src/alley/), not here.
     if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return;
@@ -1637,6 +1664,9 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
 // than clear and scan 38 KB to find it empty (about five frames a second on
 // the 3.5", measured 2026-10-09).
 bool anyOut(uint32_t now) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     now = pnow(now);
     if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return false;
     if (ballOut(now)) return true;
@@ -1672,6 +1702,9 @@ static inline uint16_t dim565(uint16_t p, uint16_t f) {
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
 bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top, bool flip) {
+#if defined(DONUT_LABS)
+    return false;   // DONUT LABS: no pet
+#endif
     if (!s_cam) {
         s_cam = new TFT_eSprite(&dst);
         if (!s_cam) return false;

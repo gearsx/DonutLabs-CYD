@@ -1,4 +1,5 @@
 // SquachWatch-CYD — SD log implementation
+#include "brand.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include "sd_log.h"
@@ -386,7 +387,7 @@ void SdLog::wipe() {
         // match the basename either way.
         const char* base = nm;
         for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
-        if (strncmp(base, "squachwatch-", 12) == 0) {
+        if (strncmp(base, DL_STR("donutlabs-", "squachwatch-"), strlen(DL_STR("donutlabs-", "squachwatch-"))) == 0) {
             snprintf(victims[n], sizeof victims[n], "/%s", base);
             n++;
         }
