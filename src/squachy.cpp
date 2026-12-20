@@ -1841,7 +1841,16 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             s_bootCount++;
             s_petPrefs.putUInt("boots", s_bootCount);
             if (!s_petPrefs.getBool("onboarded", false)) {
+#if defined(DONUT_LABS)
+                // DONUT LABS: no mascot, so no mascot walkthrough. Its speech
+                // bubbles are drawn by the scene the Donut home replaces, and
+                // while it is active CLEAR holds every detection alert back
+                // (main.cpp), so starting it unseen would silence alerts until
+                // nine invisible bubbles had timed out. Marked done instead.
+                s_petPrefs.putBool("onboarded", true);
+#else
                 startOnboardingInternal();
+#endif
             } else {
                 say(pick(BOOT_LINES, 2), MIN_BUBBLE_MS);
             }
@@ -2529,7 +2538,9 @@ static void startOnboardingInternal() {
 }
 
 void replayIntro() {
+#if !defined(DONUT_LABS)   // see Event::BOOTED: the walkthrough is the mascot's
     startOnboardingInternal();
+#endif
 }
 
 bool onboardingActive() {

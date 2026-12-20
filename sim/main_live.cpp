@@ -98,6 +98,9 @@ static const char* stateName(AppState s) {
         case AppState::SETTINGS: return "SETTINGS";
         case AppState::DIARY: return "DIARY";
         case AppState::CRYPTID_GUIDE: return "CRYPTID_GUIDE";
+#if defined(DONUT_LABS)
+        case AppState::DONUT_ABOUT: return "DONUT_ABOUT";
+#endif
         case AppState::OUTFIT: return "OUTFIT";
         case AppState::RAWSCAN: return "RAWSCAN";
         case AppState::WATCH_ALERT: return "WATCH_ALERT";

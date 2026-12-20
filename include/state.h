@@ -266,6 +266,9 @@ enum class AppState : uint8_t {
     LORA_TEXT        = 44, // touch editor for the handheld radio pages
 #endif
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
+#if defined(DONUT_LABS)
+    DONUT_ABOUT      = 46, // DONUT LABS: the ABOUT screen. See include/donut_ui.h.
+#endif
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

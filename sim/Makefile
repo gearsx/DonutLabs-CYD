@@ -120,6 +120,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/tag_ring.cpp \
             $(SRC)/ui_settings.cpp \
             $(SRC)/ui_boot.cpp \
+            $(SRC)/donut_ui.cpp \
             $(SRC)/ui_colorcheck.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
@@ -202,7 +203,10 @@ LIVE_SRCS := $(SRC)/main.cpp \
 # every translation unit: cap_touch.cpp and friends call pinMode/delay
 # without including it themselves and rely on that being implicit.
 LIVE_FLAGS := -include $(SIM_DIR)/Arduino.h -include $(INC)/cyd_user_setup.h \
-              -DSQUACHSIM_SERIAL_IN=1 -DBOOT_SIGNAL=1
+              -DSQUACHSIM_SERIAL_IN=1 $(LIVE_BOOT)
+# The -next builds' VHS boot intro. The Donut Labs build has none, so its
+# emulator run is made with LIVE_BOOT= (see tools/donutlabs/run_sim_tests.sh).
+LIVE_BOOT ?= -DBOOT_SIGNAL=1
 # clock.cpp is compiled again for the live build, the one place Serial reads
 # console lines (SQUACHSIM_SERIAL_IN, sim/Arduino.h). Its console commands
 # name globals that only main.cpp defines, so the one-shot renderer keeps the

@@ -80,11 +80,23 @@ namespace Theme {
                  vaporPink, vaporPurple, vaporBlue, vaporYellow,
                  green, amber, red;
     };
+#if defined(DONUT_LABS)
+    // DONUT LABS: the palette table IS the theme manager's table. Five
+    // themes (src/theme.cpp, DONUT_THEMES), indexed by DonutTheme::Id in
+    // include/donut_theme.h; persisted, cycled and applied by Settings exactly
+    // as the palettes always were. There is no dusk palette in this build:
+    // PALETTE_DUSK points past the table, so the alert card's skins work their
+    // colours out of whichever theme is on (alert_skin.cpp already handles
+    // an index past the end that way).
+    static const uint8_t PALETTE_COUNT = 5;
+    static const uint8_t PALETTE_DUSK = 255;
+#else
     static const uint8_t PALETTE_COUNT = 7;
     // DU5K: the dusk palette off the Ring Ding Dong opener (indigo night, a
     // peach and rose sun, teal grid). The alert card's skins take their
     // colours straight from it rather than working them out (alert_skin.h).
     static const uint8_t PALETTE_DUSK = 6;
+#endif
     extern const Palette kPalettes[PALETTE_COUNT];
 
     // Overwrites BG/PURPLE/etc. from kPalettes[idx] (clamped). Call

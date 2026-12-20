@@ -72,6 +72,27 @@ uint16_t RED          = 0xF800;
 // with light/colored text on top of it) — only the accent hues shift
 // per theme. RED is kept literal "red" in most presets since it also
 // reads as an alert-severity color, not just decoration.
+#if defined(DONUT_LABS)
+// DONUT LABS themes. Order matches DonutTheme::Id (include/donut_theme.h).
+// Field roles as everywhere else in the UI: bg, taskbar (panels), purple
+// (borders, buttons), cyan (highlight), pink, vaporPink, vaporPurple,
+// vaporBlue, vaporYellow, green, amber, red (alerts). The frame is RGB332,
+// so panel tones are picked from colours it can actually show: a #120024
+// "almost black violet" would land on pure black. Backgrounds are black; the
+// themes' dark tones (violet, navy, olive) are carried by the panels.
+const Palette kPalettes[PALETTE_COUNT] = {
+    // CYBERPUNK: black, deep-violet panels, neon purple borders, cyan, hot pink.
+    { "CYBERPUNK",  0x0000, 0x200A, 0xB13F, 0x07FF, 0xF936, 0xFB7B, 0x925F, 0x05BF, 0xFECA, 0x27F2, 0xFDA0, 0xF92A },
+    // MATRIX: black and phosphor green, nothing else.
+    { "MATRIX",     0x0000, 0x0120, 0x05A4, 0x27E9, 0x6FED, 0xB7F6, 0x0485, 0x06CD, 0xDFF6, 0x07E4, 0xDFE4, 0xFA44 },
+    // MILITARY CYBER OPERATIONS: black, olive drab, amber readouts.
+    { "MIL-OPS",    0x0000, 0x2120, 0x6C84, 0xFDA0, 0xDDAD, 0xFED2, 0x4B60, 0x95AD, 0xFEC9, 0x96C4, 0xFC80, 0xF920 },
+    // FUTURISTIC: black, navy panels, electric blue, white.
+    { "FUTURISTIC", 0x0000, 0x000A, 0x049F, 0x06DF, 0x4DBF, 0x96DF, 0x225B, 0x037F, 0xFFFF, 0x07F6, 0xFDA4, 0xF929 },
+    // CLASSIC: black, greys and white; high contrast, plain.
+    { "CLASSIC",    0x0000, 0x2124, 0xB5B6, 0xFFFF, 0xFEC0, 0xFED2, 0x9496, 0x4DBF, 0xFFED, 0x06C0, 0xFDA0, 0xF800 },
+};
+#else
 const Palette kPalettes[PALETTE_COUNT] = {
     { "VAPRW4VE",   0x0801, 0x0803, 0xAC1F, 0x07FF, 0xF96F, 0xFB99, 0xBB5F, 0x067F, 0xFFD2, 0x07E0, 0xFD20, 0xF800 },
     { "CYB3RGR33N", 0x0000, 0x0120, 0x07E0, 0x2FE6, 0x8FE8, 0xAFEA, 0x5FE9, 0x07E8, 0xCFEA, 0x07E0, 0xFFE0, 0xF800 },
@@ -84,6 +105,7 @@ const Palette kPalettes[PALETTE_COUNT] = {
     // yellow, mint, gold, and a rose for RED. Softer than the rest on purpose.
     { "DU5K",       0x200A, 0x000A, 0x4935, 0x6EDF, 0xDB75, 0xFDB5, 0xB5BF, 0x05B5, 0xFECA, 0x6ED5, 0xFDAA, 0xDA4A },
 };
+#endif
 
 void applyPalette(uint8_t idx) {
     if (idx >= PALETTE_COUNT) idx = 0;

@@ -191,6 +191,13 @@ uint16_t cardYear() {
 }  // namespace
 
 bool cardWanted(uint32_t now) {
+#if defined(DONUT_LABS)
+    // The holiday card switches decorations on the mascot's scene, which the
+    // Donut Labs home does not draw: a question whose answer changes nothing
+    // visible. Not asked.
+    (void)now;
+    return false;
+#endif
     return !Settings::boringMode() && Settings::seasonal() && active(now) &&
            Settings::seasonAskedYear() != cardYear();
 }

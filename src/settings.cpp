@@ -16,6 +16,14 @@ namespace Settings {
 
 static Preferences s_prefs;
 static uint8_t     s_palette    = 0;
+#if defined(DONUT_LABS)
+// Donut Labs keeps its theme under its own key: a board coming from
+// SquachWatch starts on CYBERPUNK rather than on whatever its old palette
+// number happens to mean in the Donut table.
+static const char* const PALETTE_KEY = "dlpal";
+#else
+static const char* const PALETTE_KEY = "pal";
+#endif
 static Background  s_background = Background::DIGITAL;
 static uint16_t    s_mascotPace   = 120;   // PACE: ms between the mascot's steps
 static uint8_t     s_mascotTempo  = 70;    // TEMPO: percent on his durations
@@ -641,7 +649,7 @@ void load() {
     s_prefs.begin("settings", false);
     s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
-    s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
+    s_palette    = (uint8_t)s_prefs.getUChar(PALETTE_KEY, 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
     // SYNTHWAVE is the default a fresh device comes up on -- it is the
     // scene the boot splash already uses, so first power-on flows from
@@ -910,7 +918,7 @@ uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
-    s_prefs.putUChar("pal", s_palette);
+    s_prefs.putUChar(PALETTE_KEY, s_palette);
     Theme::applyPalette(s_palette);
 }
 

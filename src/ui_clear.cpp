@@ -1,5 +1,8 @@
 // SquachWatch-CYD — clear (idle) screen implementation
 #include "ui_clear.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
 #endif
@@ -5035,6 +5038,21 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         }
         s_hitsThisBoot = n;
     }
+#if defined(DONUT_LABS)
+    // DONUT LABS: the home screen is the dashboard, not the mascot's scene.
+    // TERMINAL MODE (boringMode) keeps its own desktop below, unchanged. Same
+    // chrome as the stock screen, drawn the same way and last: the corner
+    // icons (drawTitleBar) and the SCAN / LOG / MODE bar, so every tap
+    // main.cpp tests for them lands exactly where it always did.
+    if (!s_infoOnly && !s_fob && !Settings::boringMode()) {
+        const Theme::ButtonBarGeom dbar = Theme::computeButtonBar(w, h);
+        DonutHome::draw(t, now, eng, dbar.y, advance, s_hitsThisBoot);
+        Theme::drawTitleBar(t, "");
+        Theme::drawButtonBar(t, ButtonId::NONE,
+                             scanMenu ? Theme::ButtonBarMode::SCAN_PICKER : Theme::ButtonBarMode::MAIN);
+        return;
+    }
+#endif
     // Recomputed every tick, not cached per-board: rotating the screen
     // changes w/h live, and the counter layout should follow it rather
     // than staying stuck at whatever orientation was active at boot.

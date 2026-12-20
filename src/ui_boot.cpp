@@ -1,5 +1,8 @@
 // SquachWatch-CYD — boot splash implementation
 #include "ui_boot.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -54,6 +57,12 @@ void uiBootInit(TFT_eSPI& t) {
 void uiBootTick(TFT_eSPI& t, uint32_t now) {
     if (s_bootAt == 0) s_bootAt = now ? now : 1;
     const uint32_t bootEl = now - s_bootAt;
+#if defined(DONUT_LABS)
+    // DONUT LABS splash: the official lockup and a progress rail, for the
+    // same 3 s uiBootDone() always gave this screen.
+    DonutBoot::tick(t, now, bootEl);
+    return;
+#endif
     // Two bursts inside the 3s window: one early enough to be seen, one
     // late enough to feel like the thing is still settling. Intensities
     // stay mild -- 3 and up add a full-screen pixel-shift tear, which

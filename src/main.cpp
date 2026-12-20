@@ -440,6 +440,9 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "flood_bench.h"
 #include "ui_boot.h"
 #include "ui_clear.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include "alley/alley_mode.h"   // ALLEY CAT: her cat takes the touches that land on her
 #include "crowd_bench.h"
 #include "ui_alert.h"
@@ -3937,14 +3940,16 @@ static void donutAfterCalibration() {
                       (unsigned)tft.getRotation(), (unsigned)screenRotation);
         tft.setRotation(screenRotation);
     }
-    if (frameBufferOk && frame.created() && frame.buf()) {
+    // created(), not buf(): the emulator's sprite has no 8-bit buffer to
+    // hand out (fast_sprite.h), and on the board created() means allocated.
+    if (frameBufferOk && frame.created()) {
         if (frame.bufW() != tft.width() || frame.bufH() != tft.height()) {
             Serial.printf("[donut] frame %ldx%ld != panel %dx%d, resizing in place\n",
                           (long)frame.bufW(), (long)frame.bufH(), tft.width(), tft.height());
             frame.resizeInPlace(tft.width(), tft.height());
         }
         frame.resetViewport();
-        frame.fillSprite(Theme::BG);
+        frame.fillRect(0, 0, frame.bufW(), frame.bufH(), Theme::BG);
         canvas = &frame;
     } else {
         Serial.println("[donut] no frame buffer after calibration: drawing straight at the panel");
@@ -5025,6 +5030,18 @@ static void enterDiagnostics() {
     OtaCore::refreshOther();    // reads flash: once on the way in, not per frame
     uiDiagnosticsInit(*canvas);
 }
+
+#if defined(DONUT_LABS)
+// DONUT LABS ABOUT: from the home dashboard's ABOUT tile, or from Settings >
+// SYSTEM > ABOUT DONUT LABS. BACK returns to whichever opened it.
+static bool s_donutAboutFromSettings = false;
+static void enterDonutAbout(bool fromSettings) {
+    s_donutAboutFromSettings = fromSettings;
+    state = AppState::DONUT_ABOUT;
+    transitionStart = millis();
+    DonutAbout::init(*canvas);
+}
+#endif
 
 static void enterUpdate() {
     Theme::releaseClockBackdrop();   // the download wants every byte
@@ -11140,6 +11157,18 @@ void loop() {
             }
             break;
         }
+#if defined(DONUT_LABS)
+        case AppState::DONUT_ABOUT: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutAbout::tick(t, now, usingCapTouch); });
+            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS &&
+                DonutAbout::hitBack(tp.x, tp.y, tft.width(), tft.height())) {
+                lastTouch = now;
+                if (s_donutAboutFromSettings) { s_settingsTrip = true; enterSettings(); }
+                else enterClear();
+            }
+            break;
+        }
+#endif
         case AppState::CRYPTID_GUIDE: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiCryptidGuideDraw(t, now); });
             if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
@@ -11399,6 +11428,74 @@ void loop() {
             if (const uint8_t said = Theme::consumeXyzzy()) Squachy::magicWord(said);
     if (Theme::consumePetUnlock())      Squachy::unlockPet();
 
+#if defined(DONUT_LABS)
+            // DONUT LABS home: the dashboard owns everything above the button
+            // bar. Its four tiles act on a fresh press; every other touch in
+            // that area -- held, dragged, or between tiles -- stops here, so
+            // nothing reaches the mascot's petting and edge-swipe handling
+            // below, which acted on a scene this screen no longer shows. The
+            // corner icons and the bottom-centre calibration hold are handled
+            // before this switch and are unaffected; so are the button bar,
+            // the zone card and the December card above.
+            //
+            // The LOG button opens on RELEASE here, and only after a press
+            // shorter than the calibration hold. On the stock screen the
+            // mascot stood on the button bar and his hit test claimed a press
+            // on bottom-centre, which is the only reason the 1.5 s "hold LOG
+            // to recalibrate" escape hatch (before this switch) could ever
+            // complete there: nothing opened LOG under the finger. With no
+            // mascot, LOG opened on the press, the screen change swallowed
+            // the rest of the hold, and the escape hatch was gone. This keeps
+            // it working, which matters most on a board whose touch is too far
+            // off to reach Settings.
+            {
+                static bool     s_dlLogArmed = false;
+                static uint32_t s_dlLogAt    = 0;
+                if (!Settings::boringMode() && !s_scanPickerOpen) {
+                    const ButtonId lb = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height())
+                                                 : ButtonId::NONE;
+                    if (tp.valid && lb == ButtonId::LOG) {
+                        if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) { s_dlLogArmed = true; s_dlLogAt = now; }
+                        if (s_dlLogArmed) break;            // held: the calibration hold is timing it
+                    } else if (!tp.valid && s_dlLogArmed) {
+                        s_dlLogArmed = false;
+                        if (now - s_dlLogAt < 1500) {
+                            lastTouch = now;
+                            Squachy::trigger(Squachy::Event::LOG_OPENED);
+                            enterLog();
+                        }
+                        break;
+                    } else if (tp.valid) {
+                        s_dlLogArmed = false;               // slid off the button: no LOG
+                    }
+                }
+            }
+            if (!Settings::boringMode() && tp.valid) {
+                const int dBarY = Theme::computeButtonBar(tft.width(), tft.height()).y;
+                if (tp.y < dBarY) {
+                    if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
+                        const DonutHome::Tile dt = DonutHome::hit(tp.x, tp.y, tft.width(), tft.height(), dBarY);
+                        if (dt != DonutHome::Tile::NONE) {
+                            lastTouch = now;
+                            DonutHome::pressed(dt, now);
+                            switch (dt) {
+                                case DonutHome::Tile::SETTINGS: enterSettings(); break;
+                                case DonutHome::Tile::THEME: {
+                                    Settings::cyclePalette();
+                                    Theme::showToast("THEME", Theme::kPalettes[Settings::paletteIndex()].name, Theme::CYAN);
+                                    Serial.printf("[donut] theme -> %s\n", Theme::kPalettes[Settings::paletteIndex()].name);
+                                    break;
+                                }
+                                case DonutHome::Tile::SYSTEM: enterDiagnostics(); break;
+                                case DonutHome::Tile::ABOUT:  enterDonutAbout(false); break;
+                                default: break;
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+#endif
             bool boring = Settings::boringMode();
             ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height()) : ButtonId::NONE;
 
@@ -11793,7 +11890,11 @@ void loop() {
                         Settings::toggleBoringMode();
                         enterDesk();
                         if (state == AppState::DESK)
+                            #if defined(DONUT_LABS)
+                            Theme::showToast("DESK MODE", "MODE again for HOME", Theme::AMBER);
+#else
                             Theme::showToast("DESK MODE", "MODE again for Squachy", Theme::AMBER);
+#endif
                     } else {
 #if defined(SQW_STEPPING_STONE)
                         // No show on the old two-slot build: straight on to TERMINAL MODE.
@@ -12538,6 +12639,15 @@ void loop() {
 #endif
                             s_settingsTrip = true;   // back on the page CALIBRATE is on
                             enterSettings();
+#if defined(DONUT_LABS)
+                        } else if (pending == SettingsRow::DONUT_RESTART) {
+                            Serial.println("[donut] restart requested from Settings");
+                            serialFlush();
+                            delay(50);
+#if defined(ESP32)
+                            esp_restart();
+#endif
+#endif
                         } else if (pending == SettingsRow::RESET_STATS) {
                             engine.resetLifetime();
                             Dex::reset();
@@ -12925,6 +13035,10 @@ void loop() {
                             break;
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
+#if defined(DONUT_LABS)
+                        case SettingsRow::DONUT_ABOUT:   enterDonutAbout(true); break;
+                        case SettingsRow::DONUT_RESTART: uiSettingsSetConfirm(row); break;
+#endif
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
                         case SettingsRow::DESK_MODE:    uiSettingsOpenPage(SettingsPage::DESK); break;
                         case SettingsRow::DESK_OPEN:
@@ -13080,6 +13194,11 @@ void loop() {
                         // out for a screen with room for them.
                         if (!Settings::meshTutorSeen()) Settings::setMeshTutorSeen();
 #else
+#if defined(DONUT_LABS)
+                        // No mascot scene, so no bubble for the tutorial to
+                        // point at: counted as seen, as on the small boards.
+                        if (!Settings::meshTutorSeen()) Settings::setMeshTutorSeen();
+#endif
                         if (Settings::messagesOn() && !Settings::meshTutorSeen() &&
                             !Settings::boringMode()) {
                             Settings::setMeshTutorSeen();
@@ -14144,7 +14263,11 @@ void loop() {
                     if (Settings::boringMode()) Settings::toggleBoringMode();
                     s_backToDesk = false;
                     enterClear();
+                    #if defined(DONUT_LABS)
+                    Theme::showToast("HOME", "Donut Labs dashboard", Theme::CYAN);
+#else
                     Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
+#endif
                 } else if (uiDeskHitSettings(tp.x, tp.y, tft.width(), tft.height())) {
                     // The desk's own page in Settings, and back to the desk on
                     // the way out. (The title bar's icon opens the main list.)

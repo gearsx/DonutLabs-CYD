@@ -327,6 +327,10 @@ static const SettingsRow SYSTEM_ROWS[] = {
 #endif
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
+#if defined(DONUT_LABS)
+    SettingsRow::DONUT_RESTART,
+    SettingsRow::DONUT_ABOUT,
+#endif
 };
 static const uint8_t SYSTEM_ROWS_N = sizeof(SYSTEM_ROWS) / sizeof(SYSTEM_ROWS[0]);
 
@@ -366,6 +370,29 @@ static_assert(WATCH_ROWS_N <= LIST_MAX_N, "the display list is sized off LIST_MA
 // This is deliberately NOT how unearned things behave: PET and AURA stay
 // hidden entirely (see buildDisplayList), because a greyed-out row saying
 // "not found yet" hands over the existence of a secret.
+#if defined(DONUT_LABS)
+// DONUT LABS: rows that only ever configured the mascot. The Donut Labs home
+// screen has no mascot, so a switch here would change nothing anyone can see
+// -- a control that looks like it works and does not. They are left out of
+// the list rather than greyed. The settings behind them are untouched (and
+// still saved), so nothing is lost if the mascot is ever brought back.
+// SQUACHMESH stays: the mesh is a working feature, not decoration.
+static bool donutHiddenRow(SettingsRow r) {
+    switch (r) {
+        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF:
+        case SettingsRow::SQUACHY_NAME: case SettingsRow::SHADES_COLOR:
+        case SettingsRow::SQUACHY_SIZE: case SettingsRow::OUTFIT:
+        case SettingsRow::PET:          case SettingsRow::AURA:
+        case SettingsRow::BANTER:       case SettingsRow::VIEW_DIARY:
+        case SettingsRow::JOURNAL:      case SettingsRow::ENCOUNTERS:
+        case SettingsRow::CRYPTID_GUIDE:
+            return true;
+        default:
+            return false;
+    }
+}
+#endif
+
 static bool isSquachyOnlyRow(SettingsRow r) {
     return r == SettingsRow::REPLAY_INTRO || r == SettingsRow::SHOW_OFF ||
            r == SettingsRow::SQUACHY_NAME ||
@@ -520,7 +547,11 @@ static const char* groupName(RowGroupId g) {
     switch (g) {
         case RowGroupId::APPEARANCE: return "APPEARANCE";
         case RowGroupId::BEHAVIOR:   return "BEHAVIOR";
+#if defined(DONUT_LABS)
+        case RowGroupId::SQUACHY:    return "DISPLAY";
+#else
         case RowGroupId::SQUACHY:    return "SQUACHY";
+#endif
         case RowGroupId::DESK:       return "DESK";
         case RowGroupId::SQUAD:      return "SQUAD";
         case RowGroupId::FONTS:      return "TEXT SIZE";
@@ -601,6 +632,9 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // mode. Showing a permanently-off row for something you have never
         // seen would give the secret away -- and a switch for an aura he
         // does not have yet would be a switch that does nothing.
+#if defined(DONUT_LABS)
+        if (donutHiddenRow(r)) continue;
+#endif
         if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) continue;
         if (r == SettingsRow::AURA && !Squachy::hasAura()) continue;
         // No battery to show, no lamp to switch.
@@ -1107,6 +1141,11 @@ static const ConfirmText CONFIRMS[] = {
     // detection count are gated on the lifetime total, so zeroing it takes
     // them away again; the ones earned by finding something are not, and
     // stay put.
+#if defined(DONUT_LABS)
+    { SettingsRow::DONUT_RESTART, "RESTART?",
+      "Restarts the device now.",
+      "Settings are kept.", "RESTART" },
+#endif
     { SettingsRow::RESET_STATS, "RESET STATS?",
       "Clears every detection total.",
       "Outfits earned by count re-lock.", "RESET" },
@@ -2091,6 +2130,14 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::DIAGNOSTICS:
             label = "DIAGNOSTICS";
             break;
+#if defined(DONUT_LABS)
+        case SettingsRow::DONUT_ABOUT:
+            label = "ABOUT DONUT LABS"; value = ">";
+            break;
+        case SettingsRow::DONUT_RESTART:
+            label = "RESTART DEVICE";
+            break;
+#endif
         case SettingsRow::UPDATE_FIRMWARE:
             // The row names the newer version when one is known, so the boot
             // check and a member's hello have somewhere to point.
@@ -2193,7 +2240,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = Squachy::mothmanUnlocked() ? "1/1 >" : "0/1 >";
             break;
         case SettingsRow::DEX: {
+#if defined(DONUT_LABS)
+            label = "FIELD DEX";
+#else
             label = "SQUACHY-DEX";
+#endif
             static char dexVal[12];
             snprintf(dexVal, sizeof dexVal, "%u/%u >", (unsigned)s_dexCaught, (unsigned)Dex::ENTRIES);
             value = dexVal;
