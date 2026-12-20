@@ -5024,6 +5024,10 @@ void simEnterSignal() { enterSignal(); }   // the Ad Lab in the browser emulator
 #if defined(SENSE_CYD_APP)
 // HUMAN SENSING: the CYD's own radio, borrowed from the detector while this
 // screen is up (the sensing tick in loop(), include/sense_cyd.h).
+#if defined(DONUT_LABS)
+static bool s_senseFromSettings = false;   // Settings' row: BACK goes back there; otherwise home
+static bool s_netsForSensing = false;  // WIFI NETWORKS opened by ADD WIFI: BACK goes to sensing
+#endif
 static void enterSensing() {
     Theme::releaseBackgroundBuffers();   // sensing takes ~8.5 KB of its own
     state = AppState::SENSING;
@@ -5068,6 +5072,26 @@ static void leaveDonutSetTime() {
         case AppState::DESK:     enterDesk(); break;
         default:                 enterClear(); break;
     }
+}
+#endif
+
+#if defined(DONUT_LABS)
+// THEMES: from the home THEME tile, or Settings > APPEARANCE > THEME.
+static bool s_themesFromSettings = false;
+static void enterDonutThemes(bool fromSettings) {
+    s_themesFromSettings = fromSettings;
+    state = AppState::DONUT_THEMES;
+    transitionStart = millis();
+    DonutThemes::init(*canvas);
+}
+#endif
+
+#if defined(DONUT_LABS)
+// DETECTIONS: from the home DETECTED card.
+static void enterDonutDetections() {
+    state = AppState::DONUT_DETECTIONS;
+    transitionStart = millis();
+    DonutDetections::init(*canvas);
 }
 #endif
 
@@ -10192,7 +10216,12 @@ void loop() {
     }
 #endif
     Settings::tick(millis());
+#if defined(DONUT_LABS)
+    // DETECTIONS reads the same rows LOG does, black box included.
+    if (state != AppState::LOG && state != AppState::DONUT_DETECTIONS) uiLogLeave();
+#else
     if (state != AppState::LOG) uiLogLeave();
+#endif
 #if defined(SENSE_CYD_APP)
     // SENSING on the CYD's own radio, and only while its screen is up: one
     // radio, so the detector lets go of it the way it does for a WiFi update
@@ -11128,10 +11157,11 @@ void loop() {
         case AppState::DIARY:        case AppState::OUTFIT:
         case AppState::OUTFIT_UNLOCK:
         case AppState::SIGNAL:       case AppState::CRYPTID_GUIDE:
-        case AppState::UPDATE:       case AppState::WIFI_PASS:
+        case AppState::UPDATE:
         case AppState::NUDGE:        case AppState::SQUAD_UPDATE:
-        case AppState::WIFI_NETS:    case AppState::WIFI_ADD:
         case AppState::SYS_PROPS:
+        // Not WIFI_PASS: it is also MY ALERTS' keyboard. Not WIFI_NETS or
+        // WIFI_ADD: the saved network is what HUMAN SENSING joins.
             Serial.printf("[donut] state %d is not in this build: HOME\n", (int)state);
             enterClear();
             break;
@@ -11264,6 +11294,40 @@ void loop() {
         }
 #endif
 #if defined(DONUT_LABS)
+        case AppState::DONUT_DETECTIONS: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutDetections::tick(t, now, engine); });
+            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
+                lastTouch = now;
+                const DonutDetections::Tap dt =
+                    DonutDetections::touch(tp.x, tp.y, tft.width(), tft.height(), engine);
+                if (dt == DonutDetections::Tap::BACK) {
+                    enterClear();
+                } else if (dt == DonutDetections::Tap::HUNT) {
+                    const Detection& d = DonutDetections::picked();
+                    const char* label = d.name[0] ? d.name : detectionTypeName(d.type);
+                    if (d.channel == 0) engine.huntBle(d.mac, label);
+                    else                engine.huntWifi(d.mac, label);
+                    Serial.printf("[donut] hunt from DETECTIONS: %s\n", label);
+                    enterHunt();
+                }
+            }
+            break;
+        }
+        case AppState::DONUT_THEMES: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutThemes::tick(t, now); });
+            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
+                const int k = DonutThemes::hit(tp.x, tp.y, tft.width(), tft.height());
+                if (k != -2) lastTouch = now;
+                if (k == -1) {
+                    if (s_themesFromSettings) { s_settingsTrip = true; enterSettings(); }
+                    else enterClear();
+                } else if (k >= 0) {
+                    Settings::setPalette((uint8_t)k);
+                    Serial.printf("[donut] theme -> %s\n", Theme::kPalettes[k].name);
+                }
+            }
+            break;
+        }
         case AppState::DONUT_SET_TIME: {
             drawTwoBand([&](TFT_eSPI& t, bool) { DonutSetTime::tick(t, now); });
             const DonutSetTime::Tap st =
@@ -11591,12 +11655,15 @@ void loop() {
                             DonutHome::pressed(dt, now);
                             switch (dt) {
                                 case DonutHome::Tile::SETTINGS: enterSettings(); break;
-                                case DonutHome::Tile::THEME: {
-                                    Settings::cyclePalette();
-                                    Theme::showToast("THEME", Theme::kPalettes[Settings::paletteIndex()].name, Theme::CYAN);
-                                    Serial.printf("[donut] theme -> %s\n", Theme::kPalettes[Settings::paletteIndex()].name);
+                                case DonutHome::Tile::THEME: enterDonutThemes(false); break;
+                                case DonutHome::Tile::DETECTED: enterDonutDetections(); break;
+#if defined(SENSE_CYD_APP)
+                                case DonutHome::Tile::SENSING:
+                                    if (Security::locked()) { Theme::showToast("LOCKED", "Unlock first", Theme::AMBER); break; }
+                                    s_senseFromSettings = false;
+                                    enterSensing();
                                     break;
-                                }
+#endif
                                 case DonutHome::Tile::SYSTEM: enterDiagnostics(); break;
                                 case DonutHome::Tile::ABOUT:  enterDonutAbout(false); break;
                                 default: break;
@@ -12903,7 +12970,11 @@ void loop() {
                             engine.clearHunt();
                             Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
                             break;
+#if defined(DONUT_LABS)
+                        case SettingsRow::THEME:      enterDonutThemes(true); break;
+#else
                         case SettingsRow::THEME:      Settings::cyclePalette(); break;
+#endif
                         case SettingsRow::BACKGROUND: Settings::cycleBackground(); break;
                         case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
                         case SettingsRow::UPDATE_CHECK:    Settings::toggleUpdateCheck();     break;
@@ -12972,6 +13043,9 @@ void loop() {
                         case SettingsRow::SENSING:
                             // Opens HUMAN SENSING; the detector pauses while it is up.
                             Theme::showToast("HUMAN SENSING", "Detector paused while this is open", Theme::CYAN);
+#if defined(DONUT_LABS)
+                            s_senseFromSettings = true;
+#endif
                             enterSensing();
                             break;
 #endif
@@ -13502,7 +13576,7 @@ void loop() {
                 s_passForNets = false;
                 const bool ok = OtaWifi::saveNetwork(uiWifiPassSsid(), uiWifiPassText());
                 uiWifiPassClear();
-                Theme::showToast(ok ? "SAVED" : "LIST FULL", ok ? "Checked at the next boot" : "Remove one first",
+                Theme::showToast(ok ? "SAVED" : "LIST FULL", ok ? DL_STR("For HUMAN SENSING", "Checked at the next boot") : "Remove one first",
                                  ok ? Theme::CYAN : Theme::AMBER);
                 enterWifiNets();
             } else if (r == WifiPassResult::BACK && s_passForNets) {
@@ -13557,7 +13631,15 @@ void loop() {
                         else
                             enterWifiAdd();
                         break;
+#if defined(DONUT_LABS) && defined(SENSE_CYD_APP)
+                    // Came from HUMAN SENSING's ADD WIFI: back to it, now with a network.
+                    case WifiNetsHit::BACK:
+                        if (s_netsForSensing) { s_netsForSensing = false; enterSensing(); }
+                        else enterSettings();
+                        break;
+#else
                     case WifiNetsHit::BACK: enterSettings(); break;
+#endif
                     default: break;
                 }
             }
@@ -14717,6 +14799,10 @@ void loop() {
                 const SensingTap tap = uiSensingTap(sDownX, sDownY, tft.width(), tft.height(), now);
                 if (tap != SensingTap::NONE) lastTouch = now;
                 if (tap == SensingTap::BACK) {
+#if defined(DONUT_LABS)
+                    if (!s_senseFromSettings) enterClear();
+                    else
+#endif
                     enterSettings();
                 } else if (tap == SensingTap::RECAL) {
                     senseCydCommand("cal");
@@ -14724,6 +14810,9 @@ void loop() {
                 } else if (tap == SensingTap::ADD_WIFI) {
                     // No saved network: straight to the list to add one. Leaving
                     // SENSING hands the radio back, which the add screen's scan needs.
+#if defined(DONUT_LABS)
+                    s_netsForSensing = true;
+#endif
                     enterWifiNets();
                 } else if (tap == SensingTap::SLEEP) {
                     // The screen off; sensing runs on. A tap wakes it.

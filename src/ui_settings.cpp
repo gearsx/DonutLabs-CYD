@@ -388,9 +388,6 @@ static bool donutHiddenRow(SettingsRow r) {
         case SettingsRow::BANTER:       case SettingsRow::VIEW_DIARY:
         case SettingsRow::JOURNAL:      case SettingsRow::ENCOUNTERS:
         case SettingsRow::CRYPTID_GUIDE:
-        // Saved WiFi networks exist only for the firmware update, which
-        // the Donut build does not have (OtaCore::available()).
-        case SettingsRow::WIFI_NETWORKS:
         // Visiting mascots on the desk: there is no pet to visit.
         case SettingsRow::DESK_SQUAD: case SettingsRow::DESK_CROWD:
         case SettingsRow::DESK_VISIT:

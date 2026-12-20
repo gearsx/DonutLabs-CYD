@@ -64,6 +64,9 @@
 #include "gnss.h"
 #include "ui_desk.h"
 #include "ui_signal.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include "ui_outfit.h"
 #include "ui_zone.h"
 #include "clock.h"
@@ -928,6 +931,14 @@ int main(int argc, char** argv) {
                 Theme::drawTypeIcon(frame, (DetectionType)i, (k % cols) * cw + cw / 2, (k / cols) * ch + ch / 2, s);
             }
         }
+#if defined(DONUT_LABS)
+        // The Donut Labs screens, for checking their layout at any size.
+        else if (screen == "donuthome")       DonutHome::draw(frame, t, engine, Theme::computeButtonBar(W, H).y, true, 2);
+        else if (screen == "donutthemes")     DonutThemes::tick(frame, t);
+        else if (screen == "donutsettime")    DonutSetTime::tick(frame, t);
+        else if (screen == "donutdetections") DonutDetections::tick(frame, t, engine);
+        else if (screen == "donutabout")      DonutAbout::tick(frame, t, false);
+#endif
         else if (screen == "diagnostics") {
             // main.cpp fills this from board-specific globals the sim
             // has no equivalent for, so these are plausible stand-ins.
@@ -1178,6 +1189,9 @@ int main(int argc, char** argv) {
         for (int8_t r : R) engine.checkWatchBle(tile, r);
         uiWatchAlertInit(frame);
     }
+#if defined(DONUT_LABS)
+    else if (screen == "donutsettime") DonutSetTime::init(frame, getenv("SQUACHSIM_FORCED") != nullptr);
+#endif
     else if (screen == "diagnostics") uiDiagnosticsInit(frame);
     else if (screen == "colorcheck") uiColorCheckInit(frame);
     else if (screen == "icons")      {}

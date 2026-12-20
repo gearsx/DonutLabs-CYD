@@ -269,6 +269,8 @@ enum class AppState : uint8_t {
 #if defined(DONUT_LABS)
     DONUT_ABOUT      = 46, // DONUT LABS: the ABOUT screen. See include/donut_ui.h.
     DONUT_SET_TIME   = 47, // DONUT LABS: SET DATE & TIME. See include/donut_ui.h.
+    DONUT_DETECTIONS = 49, // DONUT LABS: DETECTIONS, from the home DETECTED card. See include/donut_ui.h.
+    DONUT_THEMES     = 48, // DONUT LABS: THEMES, every theme in one list. See include/donut_ui.h.
 #endif
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };

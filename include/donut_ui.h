@@ -38,14 +38,19 @@ void drawFit(TFT_eSPI& t, int cx, int top, int availH, int pad = 6);
 namespace DonutTheme {
 // Same order as Theme::kPalettes in the DONUT_LABS build.
 enum Id : uint8_t { CYBERPUNK = 0, MATRIX = 1, MILOPS = 2, FUTURISTIC = 3, CLASSIC = 4, COUNT = 5 };
-Id          current();               // the saved theme (Settings::paletteIndex())
+// The panel style the saved theme draws in. The five Donut themes are their
+// own style; the seven original palettes after them borrow the nearest one
+// (CYBER GREEN gets the digital rain, GHOST the plain CLASSIC look...).
+Id          current();
 const char* name(Id id);
+const char* currentName();           // the saved theme's own name, any of the twelve
 // Whether the current theme animates at all. CLASSIC does not.
 bool        animated();
 }
 
 namespace DonutHome {
-enum class Tile : uint8_t { NONE = 0, SETTINGS, THEME, SYSTEM, ABOUT };
+// DETECTED is the first metric card: it opens the DETECTIONS list.
+enum class Tile : uint8_t { NONE = 0, SETTINGS, THEME, SYSTEM, ABOUT, SENSING, DETECTED };
 // The dashboard, drawn where the mascot scene used to be: everything above
 // the button bar at barY. The title-bar icons and the button bar are drawn
 // by the caller afterwards, exactly as on the stock screen, so their taps
@@ -76,6 +81,28 @@ void tick(TFT_eSPI& t, uint32_t now);
 // held. Returns SET once the clock took the time, CANCEL on CANCEL.
 Tap touch(bool down, int x, int y, uint32_t now, int w, int h);
 bool forced();
+}
+
+namespace DonutDetections {
+// DETECTIONS, from the home screen's DETECTED card: everything the board has
+// logged, newest first (this boot's log, then the black box's older rows),
+// each with the date and time it was first seen. A tap on a row opens it,
+// with HUNT.
+enum class Tap : uint8_t { NONE, BACK, HUNT };
+void init(TFT_eSPI& t);
+void tick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);
+Tap  touch(int x, int y, int w, int h, const DetectionEngine& eng);
+// The row HUNT was pressed on, copied out.
+const Detection& picked();
+}
+
+namespace DonutThemes {
+// THEMES: every theme in one list, a tile each with its colours. A tap puts
+// it on at once; BACK leaves. From the home THEME tile and Settings > THEME.
+void init(TFT_eSPI& t);
+void tick(TFT_eSPI& t, uint32_t now);
+// -1 BACK, 0..PALETTE_COUNT-1 a theme was picked, -2 nothing.
+int  hit(int x, int y, int w, int h);
 }
 
 namespace DonutBoot {

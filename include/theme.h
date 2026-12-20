@@ -88,8 +88,12 @@ namespace Theme {
     // PALETTE_DUSK points past the table, so the alert card's skins work their
     // colours out of whichever theme is on (alert_skin.cpp already handles
     // an index past the end that way).
-    static const uint8_t PALETTE_COUNT = 5;
-    static const uint8_t PALETTE_DUSK = 255;
+    // The original firmware's seven palettes follow the five Donut themes in
+    // the same table, so every theme is in one list (THEMES, from the home
+    // THEME tile or Settings > APPEARANCE > THEME). DUSK keeps the alert
+    // card's hand-picked dusk colours, as it always had.
+    static const uint8_t PALETTE_COUNT = 12;
+    static const uint8_t PALETTE_DUSK = 11;
 #else
     static const uint8_t PALETTE_COUNT = 7;
     // DU5K: the dusk palette off the Ring Ding Dong opener (indigo night, a

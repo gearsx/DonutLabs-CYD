@@ -9,6 +9,8 @@
 #include "dex.h"
 #include "ui_clear.h"
 #include "clock.h"
+#include "ui_log.h"
+#include "privacy.h"
 #include <time.h>
 #include <string.h>
 #include <stdio.h>
@@ -77,7 +79,16 @@ void draw(TFT_eSPI& t, Img img, int x0, int y0) {
 namespace DonutTheme {
 Id current() {
     const uint8_t i = Settings::paletteIndex();
-    return i < COUNT ? (Id)i : CYBERPUNK;
+    if (i < COUNT) return (Id)i;
+    // The original palettes, in table order: VAPORWAVE, CYBER GREEN,
+    // AMBER TERM, BUBBLEGUM, GHOST, BLOOD, DUSK.
+    static const Id STYLE[] = { CYBERPUNK, MATRIX, MILOPS, CYBERPUNK, CLASSIC, MILOPS, FUTURISTIC };
+    const uint8_t k = (uint8_t)(i - COUNT);
+    return k < sizeof(STYLE) / sizeof(STYLE[0]) ? STYLE[k] : CYBERPUNK;
+}
+const char* currentName() {
+    const uint8_t i = Settings::paletteIndex();
+    return i < Theme::PALETTE_COUNT ? Theme::kPalettes[i].name : "?";
 }
 const char* name(Id id) {
     switch (id) {
@@ -250,6 +261,21 @@ void iconInfo(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
     t.fillRect(cx - 1, cy - r + 3, 3, 3, c);
 }
 
+// A person with the radio waves either side: HUMAN SENSING.
+void iconPerson(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
+    t.fillCircle(cx, cy - r + 3, 3, c);
+    t.fillRoundRect(cx - 3, cy - r + 7, 7, r + 2, 2, c);
+    for (int k = 0; k < 2; k++) {
+        const int rr = r - 2 + k * 3;
+        const uint16_t wc = k ? Theme::blend(Theme::GREEN, Theme::BG, 110) : Theme::GREEN;
+        for (int a = -40; a <= 40; a += 8) {
+            const float ra = a * 0.0174533f;
+            t.drawPixel(cx - (int)(cosf(ra) * rr) - 1, cy + (int)(sinf(ra) * rr), wc);
+            t.drawPixel(cx + (int)(cosf(ra) * rr) + 1, cy + (int)(sinf(ra) * rr), wc);
+        }
+    }
+}
+
 // ---- radar sweep (the "scanning" indicator) ------------------------------
 void radar(TFT_eSPI& t, int cx, int cy, int r, uint32_t now, bool active) {
     t.fillCircle(cx, cy, r, Theme::BG);
@@ -280,7 +306,7 @@ struct Layout {
     int   headH;
     Rect  status;
     Rect  metric[3];
-    Rect  tile[4];
+    Rect  tile[5];
 };
 
 Layout layout(int w, int h, int barY) {
@@ -299,19 +325,24 @@ Layout layout(int w, int h, int barY) {
     y += metricH + gap;
     const int bottom = barY - gap;
     if (L.wide) {
-        const int tw = (w - 2 * m - 3 * gap) / 4;
-        for (int i = 0; i < 4; i++)
+        const int tw = (w - 2 * m - 4 * gap) / 5;
+        for (int i = 0; i < 5; i++)
             L.tile[i] = { (int16_t)(m + i * (tw + gap)), (int16_t)y, (int16_t)tw, (int16_t)(bottom - y) };
     } else {
-        const int tw = (w - 2 * m - gap) / 2, th = (bottom - y - gap) / 2;
-        for (int i = 0; i < 4; i++)
-            L.tile[i] = { (int16_t)(m + (i & 1) * (tw + gap)), (int16_t)(y + (i >> 1) * (th + gap)), (int16_t)tw, (int16_t)th };
+        // Portrait: three across, then two wider ones under them.
+        const int th = (bottom - y - gap) / 2;
+        const int t3 = (w - 2 * m - 2 * gap) / 3, t2 = (w - 2 * m - gap) / 2;
+        for (int i = 0; i < 3; i++)
+            L.tile[i] = { (int16_t)(m + i * (t3 + gap)), (int16_t)y, (int16_t)t3, (int16_t)th };
+        for (int i = 0; i < 2; i++)
+            L.tile[3 + i] = { (int16_t)(m + i * (t2 + gap)), (int16_t)(y + th + gap), (int16_t)t2, (int16_t)th };
     }
     return L;
 }
 
 DonutHome::Tile s_pressTile = DonutHome::Tile::NONE;
 uint32_t        s_pressAt   = 0;
+bool pressLive0(uint32_t now) { return s_pressTile == DonutHome::Tile::DETECTED && now - s_pressAt < 180; }
 
 // WiFi frames a second, from the sniffer's running total.
 uint32_t s_wfLastTotal = 0, s_wfLastAt = 0, s_wfRate = 0;
@@ -344,9 +375,10 @@ void pressed(Tile tile, uint32_t now) { s_pressTile = tile; s_pressAt = now ? no
 
 Tile hit(int x, int y, int w, int h, int barY) {
     const Layout L = layout(w, h, barY);
-    static const Tile order[4] = { Tile::SETTINGS, Tile::THEME, Tile::SYSTEM, Tile::ABOUT };
-    for (int i = 0; i < 4; i++)
+    static const Tile order[5] = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
+    for (int i = 0; i < 5; i++)
         if (inRect(L.tile[i], x, y)) return order[i];
+    if (inRect(L.metric[0], x, y)) return Tile::DETECTED;
     return Tile::NONE;
 }
 
@@ -460,13 +492,19 @@ void draw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int barY, bool 
         char v[12];
         snprintf(v, sizeof v, "%lu", (unsigned long)ms[i].v);
         textAt(t, r.x + r.w - 6 - textW(t, v, 1, 2), r.y + 15, v, ms[i].c, 1, 2);
+        // DETECTED opens the list: it says so.
+        if (i == 0) {
+            const bool hot = pressLive0(now);
+            if (hot) t.drawRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, Theme::WHITE);
+            textAt(t, r.x + 5, r.y + 19, "LIST >", Theme::VAPOR_YELLOW);
+        }
     }
 
     // ---- navigation tiles --------------------------------------------------
-    static const char* const labels[4] = { "SETTINGS", "THEME", "SYSTEM", "ABOUT" };
-    static const Tile order[4] = { Tile::SETTINGS, Tile::THEME, Tile::SYSTEM, Tile::ABOUT };
+    static const char* const labels[5] = { "SETTINGS", "THEMES", "SENSING", "SYSTEM", "ABOUT" };
+    static const Tile order[5] = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
     const bool pressLive = s_pressTile != Tile::NONE && now - s_pressAt < 180;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         const Rect& r = L.tile[i];
         const bool hot = pressLive && s_pressTile == order[i];
         panel(t, r.x, r.y, r.w, r.h, nullptr, now);
@@ -479,6 +517,7 @@ void draw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int barY, bool 
             case Tile::THEME:    iconPalette(t, cx, cy, ir); break;
             case Tile::SYSTEM:   iconChip(t, cx, cy, ir, Theme::CYAN); break;
             case Tile::ABOUT:    iconInfo(t, cx, cy, ir, Theme::CYAN); break;
+            case Tile::SENSING:  iconPerson(t, cx, cy, ir, Theme::CYAN); break;
             default: break;
         }
         const int ly = r.y + r.h - 13;
@@ -534,7 +573,7 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
         { "DISPLAY",  "2.8in ST7789 320x240" },
         { "TOUCH",    capTouch ? "capacitive CST816" : "XPT2046 resistive" },
         { "BUILD",    SQW_ENV },
-        { "THEME",    DonutTheme::name(DonutTheme::current()) },
+        { "THEME",    DonutTheme::currentName() },
     };
     for (const Row& r : rows) {
         if (y + 9 > bottom - 30) break;
@@ -563,6 +602,259 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
 bool hitBack(int x, int y, int w, int h) { return Theme::pinnedBackHit(x, y, w, h); }
 
 }  // namespace DonutAbout
+
+// ============================================================================
+// DETECTIONS: the log in time order, with dates, and HUNT
+// ============================================================================
+namespace DonutDetections {
+
+static int s_scroll = 0;          // first row on screen
+static int s_open = -1;           // the row whose card is open, -1 none
+static Detection s_pick;          // a copy: a black-box row's pointer does not last
+static const int HEAD_H = 18;
+
+const Detection& picked() { return s_pick; }
+
+// A row's stored date is believed only between 2025 and a day past now: a
+// row kept from a boot whose clock was never set carries nothing useful.
+static bool plausible(uint32_t e) {
+    if (e < 1735689600u) return false;   // 2025-01-01
+    const uint32_t nowE = Clock::isSet() ? Clock::nowEpoch() : 0;
+    return !nowE || e <= nowE + 86400u;
+}
+
+// This boot's rows, newest first-seen first. The engine's ring is newest
+// first by when each row was made; this makes the order the clock's, so a
+// row brought back from the black box sorts by its own date.
+static const uint8_t kOrderCap = 64;    // the engine's ring (DetectionEngine::LOG_CAP)
+static uint8_t s_order[kOrderCap];
+static uint8_t s_orderN = 0;
+static uint32_t sortKey(const Detection& d, uint32_t now) {
+    if (d.restored) return plausible(d.firstSeen) ? d.firstSeen : 0;
+    if (Clock::isSet() && Clock::nowEpoch()) return Clock::nowEpoch() - (now - d.firstSeen) / 1000u;
+    return 4000000000u + d.firstSeen / 1000u;   // no clock: this boot's rows above every dated one
+}
+static void buildOrder(const DetectionEngine& eng, uint32_t now) {
+    s_orderN = eng.logCount() < kOrderCap ? eng.logCount() : kOrderCap;
+    uint32_t key[kOrderCap];
+    for (uint8_t i = 0; i < s_orderN; i++) {
+        const Detection* d = eng.logAt(i);
+        key[i] = d ? sortKey(*d, now) : 0;
+        s_order[i] = i;
+    }
+    for (int i = 1; i < s_orderN; i++) {          // insertion sort, stable, 64 at most
+        const uint8_t v = s_order[i];
+        int j = i - 1;
+        while (j >= 0 && key[s_order[j]] < key[v]) { s_order[j + 1] = s_order[j]; j--; }
+        s_order[j + 1] = v;
+    }
+}
+static const Detection* rowAt(const DetectionEngine& eng, int idx) {
+    if (idx < s_orderN) return eng.logAt(s_order[idx]);
+    return uiLogRow(eng, idx);
+}
+
+void init(TFT_eSPI& t) {
+    s_scroll = 0; s_open = -1;
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
+// When it was first seen, as a wall-clock date and time where the board
+// knows one; otherwise how far into this boot.
+static void when(const Detection& d, uint32_t now, char* out, size_t n) {
+    uint32_t epoch = 0;
+    if (d.restored) {
+        if (!plausible(d.firstSeen)) { snprintf(out, n, "EARLIER BOOT"); return; }
+        epoch = d.firstSeen;
+    }
+    else if (Clock::isSet() && Clock::nowEpoch()) {
+        const uint32_t ago = (now - d.firstSeen) / 1000u;
+        epoch = Clock::nowEpoch() > ago ? Clock::nowEpoch() - ago : 0;
+    }
+    if (epoch) {
+        time_t tt = (time_t)epoch;
+        struct tm tmv;
+        localtime_r(&tt, &tmv);
+        static const char* const M[12] = { "JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC" };
+        snprintf(out, n, "%04d %s %02d  %02d:%02d:%02d", tmv.tm_year + 1900, M[tmv.tm_mon % 12], tmv.tm_mday,
+                 tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    } else {
+        const uint32_t s = d.firstSeen / 1000u;
+        snprintf(out, n, "BOOT +%02lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60),
+                 (unsigned long)(s % 60));
+    }
+}
+
+struct Geo { int listY, rowH, rows, barY, barH, btnW; };
+static Geo geo(int w, int h) {
+    Geo g;
+    g.listY = HEAD_H + 2;
+    g.barH = 26;
+    g.barY = h - g.barH - 3;
+    g.rowH = 22;
+    g.rows = (g.barY - 3 - g.listY) / g.rowH;
+    g.btnW = (w - 4 * 6) / 3;
+    return g;
+}
+
+static void label(const Detection& d, char* out, size_t n) {
+    char pb[40];
+    const char* nm = d.name[0] ? Privacy::name(d.name, pb, sizeof pb) : nullptr;
+    if (nm && nm[0]) snprintf(out, n, "%s  %s", Dex::kind(d.type), nm);
+    else             snprintf(out, n, "%s  %s", Dex::kind(d.type), vendorText(d));
+}
+
+static void card(TFT_eSPI& t, const Detection& d, uint32_t now, int w, int h) {
+    const int x = 10, y = HEAD_H + 6, cw = w - 20, ch = h - y - 8;
+    t.fillRect(x, y, cw, ch, Theme::TASKBAR);
+    t.drawRect(x, y, cw, ch, Theme::colorFor(d.type));
+    t.drawRect(x + 1, y + 1, cw - 2, ch - 2, Theme::colorFor(d.type));
+    char b[48];
+    int ty = y + 8;
+    textAt(t, x + 8, ty, Dex::kind(d.type), Theme::colorFor(d.type), 1, 2); ty += 22;
+    char pb[40];
+    if (d.name[0]) { textAt(t, x + 8, ty, Privacy::name(d.name, pb, sizeof pb), Theme::WHITE); ty += 12; }
+    snprintf(b, sizeof b, "%s  %s", vendorText(d), d.channel == 0 ? "BLUETOOTH" : "WIFI");
+    textAt(t, x + 8, ty, b, Theme::CYAN); ty += 14;
+    textAt(t, x + 8, ty, "FIRST SEEN", Theme::PURPLE);
+    when(d, now, b, sizeof b);
+    textAt(t, x + 80, ty, b, Theme::WHITE); ty += 12;
+    snprintf(b, sizeof b, "%d dBm   %u hits", (int)d.rssi, (unsigned)d.hits);
+    textAt(t, x + 8, ty, "SIGNAL", Theme::PURPLE);
+    textAt(t, x + 80, ty, b, Theme::WHITE); ty += 12;
+    // HUNT and CLOSE along the bottom of the card.
+    const int bw = (cw - 24) / 2, by = y + ch - 32;
+    Theme::drawButton(t, x + 8, by, bw, 26, "HUNT", false, 1);
+    Theme::drawButton(t, x + 16 + bw, by, bw, 26, "CLOSE", false, 1);
+}
+
+void tick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
+    const int w = t.width(), h = t.height();
+    t.fillRect(0, 0, w, h, Theme::BG);
+    const int n = (int)uiLogRowCount(eng);
+    buildOrder(eng, now);
+    const Geo g = geo(w, h);
+    char b[56];
+    snprintf(b, sizeof b, "DETECTIONS  %d  NEWEST FIRST", n);
+    textCentered(t, w / 2, 4, b, Theme::CYAN, 1, 1);
+    t.drawFastHLine(8, 14, w - 16, Theme::PURPLE);
+
+    if (s_open >= 0) { card(t, s_pick, now, w, h); return; }
+
+    if (s_scroll > n - g.rows) s_scroll = n - g.rows;
+    if (s_scroll < 0) s_scroll = 0;
+    if (n == 0) textCentered(t, w / 2, g.listY + 30, "Nothing detected yet.", Theme::blend(Theme::CYAN, Theme::BG, 60), 1, 1);
+    for (int r = 0; r < g.rows && s_scroll + r < n; r++) {
+        const Detection* dp = rowAt(eng, s_scroll + r);
+        if (!dp) break;
+        const Detection d = *dp;
+        const int y = g.listY + r * g.rowH;
+        if (r & 1) t.fillRect(4, y, w - 8, g.rowH - 1, Theme::TASKBAR);
+        t.fillRect(4, y, 3, g.rowH - 1, Theme::colorFor(d.type));
+        when(d, now, b, sizeof b);
+        textAt(t, 11, y + 2, b, Theme::CYAN);
+        snprintf(b, sizeof b, "%d dBm", (int)d.rssi);
+        textAt(t, w - 8 - textW(t, b), y + 2, b, Theme::blend(Theme::CYAN, Theme::BG, 70));
+        label(d, b, sizeof b);
+        textAt(t, 11, y + 12, b, Theme::colorFor(d.type));
+        textAt(t, w - 14, y + 12, ">", Theme::PURPLE);
+    }
+    // NEWER, BACK, OLDER.
+    Theme::drawButton(t, 6, g.barY, g.btnW, g.barH, "NEWER", false, 1);
+    Theme::drawButton(t, 12 + g.btnW, g.barY, g.btnW, g.barH, "BACK", false, 1);
+    Theme::drawButton(t, 18 + 2 * g.btnW, g.barY, g.btnW, g.barH, "OLDER", false, 1);
+}
+
+Tap touch(int x, int y, int w, int h, const DetectionEngine& eng) {
+    const Geo g = geo(w, h);
+    if (s_open >= 0) {
+        const int cx = 10, cy = HEAD_H + 6, cw = w - 20, ch = h - cy - 8;
+        const int bw = (cw - 24) / 2, by = cy + ch - 32;
+        if (y >= by - 4 && y <= by + 30) {
+            if (x >= cx + 8 && x <= cx + 8 + bw) return Tap::HUNT;
+            if (x >= cx + 16 + bw && x <= cx + 16 + 2 * bw) { s_open = -1; return Tap::NONE; }
+        }
+        return Tap::NONE;
+    }
+    if (y >= g.barY - 3) {
+        const int k = (x - 6) / (g.btnW + 6);
+        if (k == 0) s_scroll -= g.rows;
+        else if (k == 1) return Tap::BACK;
+        else s_scroll += g.rows;
+        if (s_scroll < 0) s_scroll = 0;
+        return Tap::NONE;
+    }
+    if (y >= g.listY) {
+        const int r = (y - g.listY) / g.rowH;
+        const int idx = s_scroll + r;
+        if (r < g.rows && idx < (int)uiLogRowCount(eng)) {
+            const Detection* dp = rowAt(eng, idx);
+            if (dp) { s_pick = *dp; s_open = idx; }
+        }
+    }
+    return Tap::NONE;
+}
+
+}  // namespace DonutDetections
+
+// ============================================================================
+// THEMES: every theme in one place
+// ============================================================================
+namespace DonutThemes {
+
+static const int HEAD_H = 18;
+
+void init(TFT_eSPI& t) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
+
+// Two columns, the twelve themes down them: the five Donut themes first,
+// then the seven originals.
+static void cell(int i, int w, int h, int& x, int& y, int& cw, int& ch) {
+    const int cols = 2;
+    const int rows = (Theme::PALETTE_COUNT + cols - 1) / cols;
+    const int bottom = h - Theme::pinnedBackH(w) - 4;
+    cw = (w - 6 * 3) / cols;
+    ch = (bottom - HEAD_H - 2) / rows - 3;
+    x = 6 + (i % cols) * (cw + 6);
+    y = HEAD_H + 2 + (i / cols) * (ch + 3);
+}
+
+void tick(TFT_eSPI& t, uint32_t now) {
+    (void)now;
+    const int w = t.width(), h = t.height();
+    t.fillRect(0, 0, w, h, Theme::BG);
+    textCentered(t, w / 2, 4, "THEMES", Theme::CYAN, 1, 1);
+    t.drawFastHLine(8, 14, w - 16, Theme::PURPLE);
+    const uint8_t on = Settings::paletteIndex();
+    for (int i = 0; i < Theme::PALETTE_COUNT; i++) {
+        const Theme::Palette& p = Theme::kPalettes[i];
+        int x, y, cw, ch;
+        cell(i, w, h, x, y, cw, ch);
+        t.fillRect(x, y, cw, ch, p.taskbar);
+        t.drawRect(x, y, cw, ch, i == on ? 0xFFFF : p.purple);
+        if (i == on) t.drawRect(x + 1, y + 1, cw - 2, ch - 2, 0xFFFF);
+        // Its colours: a strip of swatches on the right.
+        const uint16_t sw[4] = { p.purple, p.cyan, p.pink, p.green };
+        const int s = ch - 8 > 10 ? 10 : (ch - 8 < 4 ? 4 : ch - 8);
+        int n = (cw - 12 - textW(t, p.name)) / (s + 2);   // as many as fit beside the name
+        if (n > 4) n = 4;
+        for (int k = 0; k < n; k++)
+            t.fillRect(x + cw - 4 - (n - k) * (s + 2), y + (ch - s) / 2, s, s, sw[k]);
+        textAt(t, x + 5, y + (ch - 8) / 2, p.name, i == on ? 0xFFFF : p.cyan);
+    }
+    Theme::drawPinnedBack(t, "BACK");
+}
+
+int hit(int x, int y, int w, int h) {
+    if (Theme::pinnedBackHit(x, y, w, h)) return -1;
+    for (int i = 0; i < Theme::PALETTE_COUNT; i++) {
+        int cx, cy, cw, ch;
+        cell(i, w, h, cx, cy, cw, ch);
+        if (x >= cx && x < cx + cw && y >= cy - 1 && y < cy + ch + 2) return i;
+    }
+    return -2;
+}
+
+}  // namespace DonutThemes
 
 // ============================================================================
 // SET DATE & TIME

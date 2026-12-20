@@ -121,6 +121,11 @@ void uiWifiNetsTick(TFT_eSPI& t, uint32_t now) {
 #if defined(SQW_SMALL)
         // Two lines is all there is above the buttons at 135 rows.
         paragraph(t, ROW_Y0 + 4, Theme::WHITE, "No networks saved. ADD picks one from a scan.");
+#elif defined(DONUT_LABS)
+        // No update check here: the saved network is HUMAN SENSING's.
+        paragraph(t, ROW_Y0 + 4, Theme::WHITE,
+                  "No networks saved. ADD picks one from a scan. HUMAN SENSING joins it and watches "
+                  "the signal from your router for movement.");
 #else
         paragraph(t, ROW_Y0 + 4, Theme::WHITE,
                   "No networks saved. ADD picks one from a scan. The password is checked at the next boot, "

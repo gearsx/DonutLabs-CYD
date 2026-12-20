@@ -922,6 +922,13 @@ void setFoldMask(uint16_t m) {
 bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
 uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
+void setPalette(uint8_t i) {
+    if (i >= Theme::PALETTE_COUNT) i = 0;
+    s_palette = i;
+    s_prefs.putUChar(PALETTE_KEY, s_palette);
+    Theme::applyPalette(s_palette);
+}
+
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
     s_prefs.putUChar(PALETTE_KEY, s_palette);
