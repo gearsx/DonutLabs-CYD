@@ -3,6 +3,9 @@
 #include "theme.h"
 #include "settings.h"
 #include "squachy.h"
+#if defined(DONUT_LABS)
+#include "donut_ui.h"
+#endif
 #include <Arduino.h>
 
 // Pure RGB565 primaries, deliberately NOT Theme::RED/GREEN (those are
@@ -91,7 +94,21 @@ void uiColorCheckTick(TFT_eSPI& t, uint32_t now) {
     // left null) -- his normal speech bubble caps at 2 short lines,
     // too little room for this caption, so it's drawn as its own
     // wrapped block below him instead, with a real line budget.
+#if defined(DONUT_LABS)
+    // DONUT LABS: the mark and wordmark in the mascot's place, sitting on
+    // the same baseline. First screen after the first calibration.
+    if (squachyScale > 0.0f) {
+        using namespace DonutLogo;
+        const int iw = width(Img::DONUT_S), ih = height(Img::DONUT_S);
+        const int ww = width(Img::WORDMARK), wh = height(Img::WORDMARK);
+        const int gap = 6, total = iw + gap + ww;
+        const int x0 = (w - total) / 2, top = squachyBaseY - ih - 4;
+        draw(t, Img::DONUT_S, x0, top);
+        draw(t, Img::WORDMARK, x0 + iw + gap, top + (ih - wh) / 2);
+    }
+#else
     if (squachyScale > 0.0f) Squachy::drawWaving(t, w / 2, squachyBaseY, now, squachyScale, nullptr);
+#endif
 
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
