@@ -13,6 +13,12 @@
 #include <stdint.h>
 #include "detection.h"
 
+// The upstream release this build is based on: a fixed string, so it reads
+// the same whether the tree is built from git or from an unpacked zip.
+#define DONUT_BASE_VERSION "v1.55.2"
+#ifndef SQW_ENV
+#define SQW_ENV "donutlabs-cyd"   // stamped by extra_script.py on device builds
+#endif
 #ifndef DONUT_FW_VERSION
 #define DONUT_FW_VERSION "1.0.0"
 #endif

@@ -5322,6 +5322,9 @@ static bool s_passForNets = false;
 // screen for every other one. Where anything that took the screen over goes
 // when it is done -- the update window, and BINGO's OK.
 static void goHome() {
+#if defined(DONUT_LABS)
+    Settings::signalActive(false);   // see the BOOT case: no NEWSROOM as home
+#endif
     if (Settings::signalWanted())    enterSignal();
     else if (Settings::deskWanted()) enterDesk();
     else                             enterClear();
@@ -6899,6 +6902,22 @@ static void twatchCrownTick(uint32_t now) {
 #define FIRMWARE_VERSION "unknown"
 #endif
 static void printBootBanner() {
+#if defined(DONUT_LABS)
+    {
+        char rst[40];
+        snprintf(rst, sizeof(rst), "last reset: %s", resetReasonName());
+        Serial.println("==================================================");
+        Serial.println("  DONUT LABS  //  Designed. Tested. Glazed.");
+        Serial.printf ("  firmware %s  (SquachWatch %s, %s)\n",
+                       DONUT_FW_VERSION, DONUT_BASE_VERSION, SQW_ENV);
+        Serial.println("  ESP32-2432S028 CYD  .  ST7789 320x240  .  XPT2046");
+        Serial.printf ("  %s\n", rst);
+        Serial.println("  based on SquachWatch-CYD by skizzophrenic, GPL-3.0");
+        Serial.println("==================================================");
+    }
+    if (false)
+#endif
+    {
     Serial.println("╔══════════════════════════════════════════════════╗");
     Serial.println("║   .-\"\"\"-.                                        ║");
     Serial.println("║  /  ^ ^  \\     ███ S Q U A C H W A T C H ███     ║");
@@ -6919,6 +6938,7 @@ static void printBootBanner() {
     Serial.println("║   )     (      2.4 GHz  .  ESP32  .  CYD         ║");
     Serial.println("║  /_/   \\_\\                                       ║");
     Serial.println("╚══════════════════════════════════════════════════╝");
+    }
 
     // A panic, a watchdog or a brownout is worth shouting about rather than
     // leaving as one word inside a box. The crash itself is already sitting
@@ -11138,7 +11158,22 @@ void loop() {
                 // Switched off with HUMAN SENSING up: straight back to it.
                 else if (Settings::sensing() && !Security::locked()) enterSensing();
 #endif
+#if defined(DONUT_LABS)
+                // DONUT LABS: never come up on a remembered NEWSROOM. The show
+                // is a full-screen VHS broadcast -- a blue screen with a strip
+                // of text along the bottom -- and a home screen in its own
+                // right, saved in NVS (signalOn), which a reflash does not
+                // erase. A board that ever had MODE pressed once would leave
+                // calibration straight for it on every boot. See
+                // docs/02-INVESTIGATION.md.
+                else if (Settings::signalWanted()) {
+                    Serial.println("[donut] NEWSROOM was the saved home screen: cleared, starting on HOME");
+                    Settings::signalActive(false);
+                    if (Settings::deskWanted()) enterDesk(); else enterClear();
+                }
+#else
                 else if (Settings::signalWanted()) enterSignal();   // switched off on the show: back to it
+#endif
                 else if (Settings::deskWanted())  enterDesk();   // switched off on the desk: back to it
                 else                              enterClear();
             }
@@ -11896,8 +11931,10 @@ void loop() {
                             Theme::showToast("DESK MODE", "MODE again for Squachy", Theme::AMBER);
 #endif
                     } else {
-#if defined(SQW_STEPPING_STONE)
+#if defined(SQW_STEPPING_STONE) || defined(DONUT_LABS)
                         // No show on the old two-slot build: straight on to TERMINAL MODE.
+                        // DONUT LABS: likewise -- HOME -> TERMINAL -> DESK -> HOME.
+                        // The NEWSROOM show is still on the console (SIGNAL).
                         Settings::toggleBoringMode();
                         Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
 #else

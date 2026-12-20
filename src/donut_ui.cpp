@@ -14,9 +14,6 @@
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"
 #endif
-#ifndef SQW_ENV
-#define SQW_ENV "donutlabs-cyd"
-#endif
 
 // ============================================================================
 // Logo
@@ -515,7 +512,7 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch) {
 
     char buf[56];
     struct Row { const char* k; const char* v; };
-    snprintf(buf, sizeof buf, "%s", FIRMWARE_VERSION);
+    snprintf(buf, sizeof buf, "%s", DONUT_BASE_VERSION);
     const Row rows[] = {
         { "FIRMWARE", "Donut Labs " DONUT_FW_VERSION },
         { "BASED ON", nullptr },          // filled from buf below
