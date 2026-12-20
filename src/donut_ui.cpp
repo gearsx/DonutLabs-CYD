@@ -1252,35 +1252,66 @@ static void bolt(TFT_eSPI& t, int x0, int h, int bright, uint32_t seed) {
     }
 }
 
-// The goggled operator head: a chrome dome, a dark visor and two lit lenses.
-// `lit` 0..256 powers the cyan eyes up; `a` 0..256 fades the whole head in.
-static void face(TFT_eSPI& t, int cx, int cy, int R, int a, int lit, uint32_t now) {
+// Fills the top half-ellipse (a dome) from its brow line upward -- the
+// helmet shell. Cheap: one horizontal span per row.
+static void fillDomeTop(TFT_eSPI& t, int cx, int browY, int rx, int ry, uint16_t col) {
+    for (int y = 0; y <= ry; y++) {
+        const float fy = (float)y / ry;
+        const int hw = (int)(rx * sqrtf(1.0f - fy * fy));
+        t.drawFastHLine(cx - hw, browY - y, 2 * hw, col);
+    }
+}
+
+// A tactical helmet and dual-tube night-vision goggles, laid over the Donut
+// Labs logo so the donut itself is the face. `hw`/`hh` are the logo's half
+// extents; `a` 0..256 drops/fades the helmet in; `lit` 0..256 powers the
+// green NVG lenses up.
+static void helmetGoggles(TFT_eSPI& t, int cx, int cy, int hw, int hh, int a, int lit, uint32_t now) {
     if (a <= 4) return;
-    const uint16_t dome  = bl(TFT_BLACK, 0x8C92, a);     // steel grey
-    const uint16_t domeHi= bl(TFT_BLACK, 0xE73C, a);
-    const uint16_t domeLo= bl(TFT_BLACK, 0x39C7, a);
-    t.fillCircle(cx, cy, R, dome);
-    t.drawCircle(cx, cy, R, domeLo);
-    t.drawCircle(cx, cy, R - 1, domeLo);
-    // a soft specular highlight, upper-left
-    t.fillCircle(cx - R / 3, cy - R / 3, R / 5, domeHi);
-    // visor band across the eyes
-    const int vy = cy - R / 8, vh = R * 3 / 5;
-    const uint16_t visor = bl(TFT_BLACK, 0x18C3, a);
-    t.fillRoundRect(cx - R + 3, vy - vh / 2, 2 * R - 6, vh, vh / 2, visor);
-    t.drawRoundRect(cx - R + 3, vy - vh / 2, 2 * R - 6, vh, vh / 2, bl(TFT_BLACK, 0x4A49, a));
-    // two glowing cyan lenses
-    const int ex = R * 42 / 100, ey = vy, er = R * 27 / 100;
-    const int pulse = 200 + (int)(55 * sinf(now / 150.0f));
-    const int glow = lit * pulse / 256;
-    const uint16_t ring = bl(dome, 0x07FF, glow);
-    const uint16_t hot  = bl(dome, 0xFFFF, glow);
+    const int drop  = (256 - a) * 24 / 256;              // slides down into place
+    const int browY = cy - hh * 30 / 100 - drop;         // brow across the upper donut
+    const int rx    = hw + 6, ry = hh * 92 / 100;        // dome a touch wider than the donut
+
+    const uint16_t shell  = bl(TFT_BLACK, 0x31A6, a);    // gunmetal
+    const uint16_t shellHi= bl(TFT_BLACK, 0x6B4D, a);
+    const uint16_t shellLo= bl(TFT_BLACK, 0x18E3, a);
+    // dome
+    fillDomeTop(t, cx, browY, rx, ry, shell);
+    // crown highlight + rim
+    fillDomeTop(t, cx, browY - ry * 46 / 100, rx * 60 / 100, ry * 40 / 100, shellHi);
+    for (int i = 0; i < ry; i++) {                       // outline the dome edge
+        const float fy = (float)i / ry;
+        const int xw = (int)(rx * sqrtf(1.0f - fy * fy));
+        t.drawPixel(cx - xw, browY - i, shellLo);
+        t.drawPixel(cx + xw, browY - i, shellLo);
+    }
+    t.drawFastHLine(cx - rx + 2, browY, 2 * rx - 4, shellLo);   // brow rim
+    t.fillRect(cx - rx, browY - 2, 2 * rx, 3, bl(TFT_BLACK, 0x4228, a));  // brow band
+    // side ear-cups
     for (int s = -1; s <= 1; s += 2) {
-        const int gx = cx + s * ex;
-        // bloom
-        t.drawCircle(gx, ey, er + 3, bl(dome, 0x03BF, glow / 2));
-        t.fillCircle(gx, ey, er, ring);
-        t.fillCircle(gx, ey, er * 55 / 100, hot);
+        t.fillCircle(cx + s * (hw - 2), cy - 2, hh / 7 + 2, shellLo);
+        t.fillCircle(cx + s * (hw - 2), cy - 2, hh / 7, shell);
+    }
+
+    // NVG goggles: a brow mount plate, a bridge and two tubes with green lenses
+    const int eyeY = cy - 1, eyeDX = hw * 36 / 100, tubeR = hh * 24 / 100;
+    const uint16_t housing = bl(TFT_BLACK, 0x2965, a);
+    const uint16_t hRim    = bl(TFT_BLACK, 0x5aeb, a);
+    // mount plate on the brow + arm down to the bridge
+    t.fillRoundRect(cx - 9, browY - 3, 18, 8, 2, bl(TFT_BLACK, 0x39E7, a));
+    t.fillRect(cx - 3, browY, 6, eyeY - tubeR - browY + 2, housing);
+    // bridge between the tubes
+    t.fillRoundRect(cx - eyeDX, eyeY - 3, 2 * eyeDX, 6, 3, housing);
+    const int pulse = 205 + (int)(50 * sinf(now / 150.0f));
+    const int glow  = lit * pulse / 256;
+    for (int s = -1; s <= 1; s += 2) {
+        const int gx = cx + s * eyeDX;
+        t.fillCircle(gx, eyeY, tubeR + 2, hRim);          // housing rim
+        t.fillCircle(gx, eyeY, tubeR, housing);           // housing
+        // night-vision green lens with a hot centre and a soft bloom
+        t.drawCircle(gx, eyeY, tubeR - 1, bl(housing, 0x05E0, glow / 2));
+        t.fillCircle(gx, eyeY, tubeR * 62 / 100, bl(housing, 0x2FE6, glow));
+        t.fillCircle(gx, eyeY, tubeR * 30 / 100, bl(housing, 0xAFF3, glow));
     }
 }
 
@@ -1350,9 +1381,9 @@ void tick(TFT_eSPI& t, uint32_t now, uint32_t el) {
         }
     }
 
-    // --- Phase 3: the donut materialises (1500 .. 2900) -------------------
+    // --- Phase 3: the donut materialises (1500 .. 2800) -------------------
     const int aDon  = ramp(el, 1500, 2300);
-    const int aDonOut = 256 - ramp(el, 2550, 3050);   // fades as the face arrives
+    const int aDonOut = 256 - ramp(el, 2500, 2800);   // fades into the real logo
     const int donA  = aDon * aDonOut / 256;
     if (donA > 4) {
         const int pulse = 230 + (int)(25 * sinf(now / 140.0f));
@@ -1368,16 +1399,22 @@ void tick(TFT_eSPI& t, uint32_t now, uint32_t el) {
         t.drawEllipse(cx, cy, rx * 42 / 100, ry * 42 / 100, bl(TFT_BLACK, 0x05BF, lvl));
     }
 
-    // a bright flash covers the donut->face cut
-    if (el >= 2500 && el < 2650) {
-        const int f = 256 - ramp(el, 2500, 2650);
+    // a bright flash covers the glow->logo cut
+    if (el >= 2480 && el < 2660) {
+        const int f = 256 - ramp(el, 2480, 2660);
         t.fillRect(0, 0, w, h, bl(TFT_BLACK, 0xC7FF, f));
     }
 
-    // --- Phase 4: the goggled operator head (2600 .. ) --------------------
-    const int aFace = ramp(el, 2620, 3250);
-    const int lit   = ramp(el, 2900, 3600);
-    face(t, cx, cy, R, aFace, lit, now);
+    // --- Phase 4: the Donut Labs logo in its helmet + NVG goggles ----------
+    // The materialised donut becomes the real logo, which is the face; a
+    // tactical helmet drops on and the night-vision goggles power up green.
+    const int aLogo = ramp(el, 2520, 2760);              // pops in behind the flash
+    const int lw = DonutLogo::width(DonutLogo::Img::DONUT_L);
+    const int lh = DonutLogo::height(DonutLogo::Img::DONUT_L);
+    if (aLogo > 128) DonutLogo::draw(t, DonutLogo::Img::DONUT_L, cx - lw / 2, cy - lh / 2);
+    const int aHelm = ramp(el, 2650, 3200);              // helmet drops into place
+    const int lit   = ramp(el, 3050, 3750);              // NVG lenses power up
+    helmetGoggles(t, cx, cy, lw / 2, lh / 2, aHelm, lit, now);
 
     // --- Phase 5: SYSTEM ONLINE (3400 .. end) -----------------------------
     const int aSys = ramp(el, 3350, 3650);
