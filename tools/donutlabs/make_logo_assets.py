@@ -35,17 +35,22 @@ CROP_LOCKUP = (56, 88, 1201, 1115)
 CROP_DONUT = (280, 90, 955, 806)
 CROP_WORDMARK = (58, 855, 1200, 1000)
 
-# (symbol, crop, target height). Width follows from the crop's own ratio.
+# (symbol, crop, target height, edge cut). Width follows from the crop's own
+# ratio. The cut is the luma below which a pixel is the artwork's transparent
+# black. A LOW cut (6) keeps the Lanczos edge pixels that fade blue -> black,
+# so the rim is anti-aliased: this is what the big marks want, because they are
+# always drawn on a black field (boot splash, the desk focus band), where the
+# faded rim reads as a clean smooth edge instead of a jagged bright ring. The
+# tiny header mark and the wordmark keep the HIGH cut (30): there a dark rim
+# would only muddy them, and at that size the jaggies do not show anyway.
 IMAGES = [
-    ("LOCKUP", CROP_LOCKUP, 188),     # boot splash: the whole official logo
-    ("DONUT_L", CROP_DONUT, 112),     # About screen
-    ("DONUT_S", CROP_DONUT, 26),      # home screen header
-    ("WORDMARK", CROP_WORDMARK, 15),  # home screen header
-    ("DONUT_M", CROP_DONUT, 76),      # DESK mode, scan results
-    ("DONUT_MS", CROP_DONUT, 52),     # DESK mode on a short band
+    ("LOCKUP", CROP_LOCKUP, 188, 6),      # boot splash: the whole official logo
+    ("DONUT_L", CROP_DONUT, 112, 6),      # About screen, DESK focus band
+    ("DONUT_S", CROP_DONUT, 26, 30),      # home screen header
+    ("WORDMARK", CROP_WORDMARK, 15, 30),  # home screen header
+    ("DONUT_M", CROP_DONUT, 76, 6),       # DESK mode, scan results
+    ("DONUT_MS", CROP_DONUT, 52, 6),      # DESK mode on a short band
 ]
-
-TRANSPARENT_LUMA = 30   # darker than this is the artwork's black background
 
 
 def rgb565(r, g, b):
@@ -57,11 +62,12 @@ def luma(c):
     return (r * 299 + g * 587 + b * 114) // 1000
 
 
-def encode(img):
-    """Quantise to 15 colours + transparent and RLE it."""
+def encode(img, cut):
+    """Quantise to 15 colours + transparent and RLE it. `cut` is the luma below
+    which a pixel counts as the transparent black background."""
     w, h = img.size
     px = list(img.getdata())
-    opaque = [p for p in px if luma(p) >= TRANSPARENT_LUMA]
+    opaque = [p for p in px if luma(p) >= cut]
     sample = Image.new("RGB", (len(opaque), 1))
     sample.putdata(opaque)
     q = sample.quantize(colors=15, method=Image.Quantize.MEDIANCUT)
@@ -79,7 +85,7 @@ def encode(img):
     cache = {}
     idx = []
     for p in px:
-        if luma(p) < TRANSPARENT_LUMA:
+        if luma(p) < cut:
             idx.append(0)
         else:
             if p not in cache:
@@ -98,7 +104,7 @@ def encode(img):
     return colors, idx, bytes(rle)
 
 
-def decode_preview(w, h, colors, rle, bg=(10, 0, 15)):
+def decode_preview(w, h, colors, rle, bg=(0, 0, 0)):
     out = []
     for b in rle:
         n, v = (b >> 4) + 1, b & 15
@@ -121,12 +127,16 @@ def main():
         "",
     ]
     total = 0
-    for name, crop, th in IMAGES:
+    for name, crop, th, cut in IMAGES:
         part = src.crop(crop)
         cw, ch = part.size
         tw = max(1, round(cw * th / ch))
-        img = part.resize((tw, th), Image.Resampling.LANCZOS)
-        colors, idx, rle = encode(img)
+        # Two-step Lanczos (supersample to 2x, then down to target) gives a
+        # cleaner anti-aliased edge than a single resize, which matters once a
+        # low cut keeps those faded edge pixels.
+        img = part.resize((tw * 2, th * 2), Image.Resampling.LANCZOS)
+        img = img.resize((tw, th), Image.Resampling.LANCZOS)
+        colors, idx, rle = encode(img, cut)
         total += len(rle) + 32
         decode_preview(tw, th, colors, rle).save(os.path.join(ART, "preview_%s.png" % name.lower()))
         pal565 = [rgb565(*c) for c in colors] + [0] * (15 - len(colors))

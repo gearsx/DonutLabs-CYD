@@ -132,18 +132,20 @@ void drawAberration(TFT_eSPI& t, Img img, int x0, int y0, int shift) {
     }
 }
 
-// How far to pull the channels apart at time `now`: a gentle 0-2 px drift
-// with a brief ~5 px kick about every 2.3 s, so it reads as a living signal
-// rather than a steady blur. 0 when the theme does not animate (CLASSIC).
+// How far to pull the channels apart at time `now`. The mark is CRISP almost
+// all the time (shift 0 -> plain draw, pixel for pixel); every ~3.2 s a brief
+// channel-split pulse swells in and out over a quarter second. So it reads as
+// a sharp logo that occasionally glitches, not a permanently soft one -- the
+// steady drift before this made the big desk mark look low-quality. 0 when the
+// theme does not animate (CLASSIC).
 int glitchShift(uint32_t now) {
     if (!DonutTheme::animated()) return 0;
-    float s = 1.1f + 1.1f * sinf(now * 0.0045f);
-    const uint32_t ph = now % 2300;
-    if (ph < 150) s += 4.0f * (1.0f - ph / 150.0f);
-    int v = (int)(s + 0.5f);
-    if (v < 0) v = 0;
-    if (v > 6) v = 6;
-    return v;
+    const uint32_t PERIOD = 3200, PULSE = 240;
+    const uint32_t ph = now % PERIOD;
+    if (ph >= PULSE) return 0;
+    const float env = sinf((float)ph / PULSE * 3.14159265f);  // 0 -> 1 -> 0
+    int v = (int)(env * 3.0f + 0.5f);                          // peak 3 px
+    return v < 0 ? 0 : (v > 3 ? 3 : v);
 }
 
 // drawFit, with the channel-shift glitch animated from `now`.
