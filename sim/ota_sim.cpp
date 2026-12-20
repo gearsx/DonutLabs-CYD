@@ -41,7 +41,11 @@ const char* failWords(Fail f) {
         default:                  return "Something went wrong. Nothing was changed.";
     }
 }
+#if defined(DONUT_LABS)
+bool        available()                        { return false; }   // as src/ota_core.cpp
+#else
 bool        available()                        { return true; }
+#endif
 void        boot()                             {}
 void        tick(uint32_t now)                 { if (s_restart && now >= s_restartAt) s_restart = false; }
 const char* takeBootNote(const char**, bool*)  { return nullptr; }
@@ -95,7 +99,11 @@ static uint32_t s_t0    = 0;
 // SQUACHSIM_NO_BT: render as a CYD does, with no Bluetooth update server
 // compiled in (see nimble_flags_cyd in platformio.ini) -- the update screen
 // then has no Bluetooth button. Unset, the sim shows the watch's layout.
+#if defined(DONUT_LABS)
+bool available() { return false; }   // OtaCore::available() on the device
+#else
 bool available() { return getenv("SQUACHSIM_NO_BT") == nullptr; }
+#endif
 bool begin() { s_state = State::WAITING; s_t0 = millis(); return true; }
 void end()   { s_state = State::OFF; }
 
