@@ -11232,7 +11232,12 @@ void loop() {
                 if (crashCardWanted()) drawCrashCard(*canvas);
 #endif
             }
-            bool leave = introOver || uiBootDone(bootStart, crashCardWanted() ? 9000 : 3000);
+#if defined(DONUT_LABS)
+            const uint32_t bootHold = crashCardWanted() ? 9000 : DonutBoot::durationMs();
+#else
+            const uint32_t bootHold = crashCardWanted() ? 9000 : 3000;
+#endif
+            bool leave = introOver || uiBootDone(bootStart, bootHold);
             if (leave) {
                 // First-ever boot only -- goes straight into the normal
                 // onboarding overlay once this screen's own DONE button

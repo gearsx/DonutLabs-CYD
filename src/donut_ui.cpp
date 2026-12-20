@@ -1216,31 +1216,192 @@ Tap touch(bool down, int x, int y, uint32_t now, int w, int h) {
 // ============================================================================
 namespace DonutBoot {
 
+// The power-on reel, recreated on-device from the Donut Labs concept clip:
+// lightning in the dark -> a HUD ring spins up -> a glowing donut forms ->
+// it becomes the goggled operator head -> SYSTEM ONLINE. Procedural, so it
+// costs no flash and scales to either panel. Lasts BOOT_MS (a tap skips it).
+uint32_t durationMs() { return 4500; }
+static const uint32_t BOOT_MS = 4500;
+
+// 0..256 ramp of x across [a,b], clamped (our alpha unit; Theme::blend takes
+// the same 0..256, 0 = first colour, 256 = second).
+static int ramp(uint32_t x, uint32_t a, uint32_t b) {
+    if (x <= a) return 0;
+    if (x >= b) return 256;
+    return (int)((x - a) * 256 / (b - a));
+}
+static inline uint16_t bl(uint16_t a, uint16_t b, int t) {
+    if (t < 0) t = 0; if (t > 256) t = 256;
+    return Theme::blend(a, b, (uint16_t)t);   // blend takes 0..256, NOT uint8_t
+}
+
+// A jagged bolt from (x0, 0) to the floor: cyan halo under a white core.
+static void bolt(TFT_eSPI& t, int x0, int h, int bright, uint32_t seed) {
+    randomSeed(seed);
+    const int segs = 7;
+    int px = x0, py = 0;
+    const uint16_t halo = bl(TFT_BLACK, 0x05BF, bright);
+    const uint16_t core = bl(TFT_BLACK, 0xFFFF, bright);
+    for (int i = 1; i <= segs; i++) {
+        const int ny = h * i / segs;
+        const int nx = x0 + (int)random(-22, 23) + (i - segs / 2) * (int)random(-6, 7);
+        t.drawLine(px - 1, py, nx - 1, ny, halo);
+        t.drawLine(px + 1, py, nx + 1, ny, halo);
+        t.drawLine(px, py, nx, ny, core);
+        px = nx; py = ny;
+    }
+}
+
+// The goggled operator head: a chrome dome, a dark visor and two lit lenses.
+// `lit` 0..256 powers the cyan eyes up; `a` 0..256 fades the whole head in.
+static void face(TFT_eSPI& t, int cx, int cy, int R, int a, int lit, uint32_t now) {
+    if (a <= 4) return;
+    const uint16_t dome  = bl(TFT_BLACK, 0x8C92, a);     // steel grey
+    const uint16_t domeHi= bl(TFT_BLACK, 0xE73C, a);
+    const uint16_t domeLo= bl(TFT_BLACK, 0x39C7, a);
+    t.fillCircle(cx, cy, R, dome);
+    t.drawCircle(cx, cy, R, domeLo);
+    t.drawCircle(cx, cy, R - 1, domeLo);
+    // a soft specular highlight, upper-left
+    t.fillCircle(cx - R / 3, cy - R / 3, R / 5, domeHi);
+    // visor band across the eyes
+    const int vy = cy - R / 8, vh = R * 3 / 5;
+    const uint16_t visor = bl(TFT_BLACK, 0x18C3, a);
+    t.fillRoundRect(cx - R + 3, vy - vh / 2, 2 * R - 6, vh, vh / 2, visor);
+    t.drawRoundRect(cx - R + 3, vy - vh / 2, 2 * R - 6, vh, vh / 2, bl(TFT_BLACK, 0x4A49, a));
+    // two glowing cyan lenses
+    const int ex = R * 42 / 100, ey = vy, er = R * 27 / 100;
+    const int pulse = 200 + (int)(55 * sinf(now / 150.0f));
+    const int glow = lit * pulse / 256;
+    const uint16_t ring = bl(dome, 0x07FF, glow);
+    const uint16_t hot  = bl(dome, 0xFFFF, glow);
+    for (int s = -1; s <= 1; s += 2) {
+        const int gx = cx + s * ex;
+        // bloom
+        t.drawCircle(gx, ey, er + 3, bl(dome, 0x03BF, glow / 2));
+        t.fillCircle(gx, ey, er, ring);
+        t.fillCircle(gx, ey, er * 55 / 100, hot);
+    }
+}
+
 void tick(TFT_eSPI& t, uint32_t now, uint32_t el) {
     const int w = t.width(), h = t.height();
     t.fillRect(0, 0, w, h, TFT_BLACK);
-    const int lw = DonutLogo::width(DonutLogo::Img::LOCKUP);
-    const int lh = DonutLogo::height(DonutLogo::Img::LOCKUP);
-    const int lx = (w - lw) / 2;
-    const int ly = (h - 30 - lh) / 2 > 2 ? (h - 30 - lh) / 2 : 2;
-    DonutLogo::drawAberration(t, DonutLogo::Img::LOCKUP, lx, ly, DonutLogo::glitchShift(now));
+    const int cx = w / 2, cy = h / 2 - 4;
+    const int R  = (h < 180 ? 40 : 48);     // head / scope radius
 
-    // A progress rail under the logo: the 3 s the splash is up.
-    const int barW = w * 2 / 3, bx = (w - barW) / 2, by = h - 20;
-    t.drawRect(bx, by, barW, 6, 0x2104);
-    const uint32_t f = el > 3000 ? 3000 : el;
-    const int fill = (int)((barW - 2) * f / 3000);
-    t.fillRect(bx + 1, by + 1, fill, 4, 0x04FF);
-    if (fill > 2) t.fillRect(bx + fill - 2, by + 1, 2, 4, TFT_WHITE);
+    // Faint tech grid, growing in through the whole reel -- the dark HUD
+    // backdrop the clip sits on.
+    const int gA = ramp(el, 300, 1800) / 6;
+    if (gA > 1) {
+        const uint16_t g = bl(TFT_BLACK, 0x0208, gA);
+        for (int x = (cx % 24); x < w; x += 24) t.drawFastVLine(x, 0, h, g);
+        for (int y = (cy % 24); y < h; y += 24) t.drawFastHLine(0, y, w, g);
+    }
 
-    static const char* const STEPS[] = { "INITIALIZING DISPLAY", "LOADING SIGNATURES", "STARTING RADIOS", "READY" };
-    const char* s = STEPS[f * 4 / 3001];
-    t.setTextFont(1);
-    t.setTextSize(1);
-    t.setTextColor(0x8410);
-    t.setCursor((w - t.textWidth(s)) / 2, by + 9);
-    t.print(s);
-    (void)now;
+    // --- Phase 1: lightning in the dark (0 .. ~1100ms) --------------------
+    if (el < 1150) {
+        const int fade = 256 - ramp(el, 750, 1150);
+        // flicker a few times across the phase
+        const bool flash = ((now / 80) % 3 == 0);
+        if (flash && fade > 0) {
+            const int nb = 1 + (int)(now / 97) % 3;
+            for (int i = 0; i < nb; i++)
+                bolt(t, 30 + (int)((now / 53 + i * 101) % (w - 60)), h, fade, now + i * 7919);
+            // the strike lights the whole panel for a frame
+            if ((now / 80) % 6 == 0)
+                t.fillRect(0, 0, w, h, bl(TFT_BLACK, 0x10A2, fade / 3));
+        }
+    }
+
+    // --- Phase 2: the HUD ring spins up (600 .. stays) --------------------
+    const int aRing = ramp(el, 600, 1500);
+    if (aRing > 4) {
+        const float rot = now / 320.0f;
+        const int baseR = (R + 34) * aRing / 256;   // expands from the centre
+        const uint16_t rc = bl(TFT_BLACK, 0x08FF, aRing);
+        const uint16_t rd = bl(TFT_BLACK, 0x031F, aRing);
+        // three dashed rings at different radii, counter-rotating -- drawn as
+        // short plotted arcs (cheap: a handful of points each, no wedge fill).
+        for (int k = 0; k < 3; k++) {
+            const int rr = baseR - k * 12;
+            if (rr < 6) continue;
+            const int dir = (k & 1) ? -1 : 1;
+            const float off = dir * rot;
+            for (int seg = 0; seg < 12; seg++) {           // 12 dashes, gaps between
+                const float a0 = seg * 0.5236f + off;      // 30 deg steps
+                for (int s = 0; s < 5; s++) {              // ~14 deg dash
+                    const float a = a0 + s * 0.05f;
+                    t.drawPixel(cx + (int)(cosf(a) * rr), cy + (int)(sinf(a) * rr), rc);
+                    t.drawPixel(cx + (int)(cosf(a) * (rr - 1)), cy + (int)(sinf(a) * (rr - 1)), rc);
+                }
+            }
+        }
+        // faint full guide ring + a rotating sweep spoke
+        t.drawCircle(cx, cy, baseR + 4, rd);
+        t.drawLine(cx, cy, cx + (int)(cosf(rot) * baseR), cy + (int)(sinf(rot) * baseR),
+                   bl(TFT_BLACK, 0x07FF, aRing));
+        // tick marks around the rim
+        for (int m = 0; m < 24; m++) {
+            const float ma = m * 0.2618f;
+            const int r0 = baseR + 6, r1 = baseR + (m % 6 == 0 ? 11 : 8);
+            t.drawLine(cx + (int)(cosf(ma) * r0), cy + (int)(sinf(ma) * r0),
+                       cx + (int)(cosf(ma) * r1), cy + (int)(sinf(ma) * r1), rd);
+        }
+    }
+
+    // --- Phase 3: the donut materialises (1500 .. 2900) -------------------
+    const int aDon  = ramp(el, 1500, 2300);
+    const int aDonOut = 256 - ramp(el, 2550, 3050);   // fades as the face arrives
+    const int donA  = aDon * aDonOut / 256;
+    if (donA > 4) {
+        const int pulse = 230 + (int)(25 * sinf(now / 140.0f));
+        const int lvl = donA * pulse / 256;
+        const int rx = R + 10, ry = (R + 10) * 72 / 100;   // a torus seen at a tilt
+        // glowing body: a few stacked ellipse rings
+        for (int d = 4; d >= 0; d--) {
+            const uint16_t c = bl(TFT_BLACK, d <= 1 ? 0xFFFF : 0x07FF, lvl - d * 24);
+            t.drawEllipse(cx, cy, rx - d, ry - d, c);
+        }
+        // the hole
+        t.fillEllipse(cx, cy, rx * 42 / 100, ry * 42 / 100, TFT_BLACK);
+        t.drawEllipse(cx, cy, rx * 42 / 100, ry * 42 / 100, bl(TFT_BLACK, 0x05BF, lvl));
+    }
+
+    // a bright flash covers the donut->face cut
+    if (el >= 2500 && el < 2650) {
+        const int f = 256 - ramp(el, 2500, 2650);
+        t.fillRect(0, 0, w, h, bl(TFT_BLACK, 0xC7FF, f));
+    }
+
+    // --- Phase 4: the goggled operator head (2600 .. ) --------------------
+    const int aFace = ramp(el, 2620, 3250);
+    const int lit   = ramp(el, 2900, 3600);
+    face(t, cx, cy, R, aFace, lit, now);
+
+    // --- Phase 5: SYSTEM ONLINE (3400 .. end) -----------------------------
+    const int aSys = ramp(el, 3350, 3650);
+    if (aSys > 4) {
+        const int barW = w * 2 / 3, bx = (w - barW) / 2, by = h - 18;
+        t.drawRect(bx, by, barW, 7, bl(TFT_BLACK, 0x2208, aSys));
+        const int fill = (barW - 2) * ramp(el, 3450, 4350) / 256;
+        t.fillRect(bx + 1, by + 1, fill, 5, bl(TFT_BLACK, 0x07E6, aSys));
+        if (fill > 2) t.fillRect(bx + fill - 2, by + 1, 2, 5, bl(TFT_BLACK, 0xFFFF, aSys));
+        t.setTextFont(1);
+        t.setTextSize(1);
+        t.setTextColor(bl(TFT_BLACK, 0x07E6, aSys));
+        const char* s = "SYSTEM ONLINE";
+        t.setCursor((w - t.textWidth(s)) / 2, by - 11);
+        t.print(s);
+    }
+
+    // the DONUT LABS wordmark fades in up top for the last beat
+    const int aMark = ramp(el, 3300, 3900);
+    if (aMark > 60) {
+        const int mw = DonutLogo::width(DonutLogo::Img::WORDMARK);
+        DonutLogo::draw(t, DonutLogo::Img::WORDMARK, (w - mw) / 2, 6);
+    }
+    (void)BOOT_MS;
 }
 
 }  // namespace DonutBoot

@@ -113,8 +113,11 @@ int  hit(int x, int y, int w, int h);
 }
 
 namespace DonutBoot {
-// The boot splash: the official lockup and a progress line.
+// The boot splash: the power-on reel (lightning, HUD ring, donut, goggled
+// head, SYSTEM ONLINE). tick() draws one frame at elapsedMs into it.
 void tick(TFT_eSPI& t, uint32_t now, uint32_t elapsedMs);
+// How long the reel runs (main.cpp holds the BOOT screen this long).
+uint32_t durationMs();
 }
 
 #endif  // DONUT_LABS
