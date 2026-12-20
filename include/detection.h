@@ -550,6 +550,11 @@ public:
     }
     WatchKind huntKind() const { return _huntKind; }
     const char* huntLabel() const { return _huntLabel; }
+    // The target's address, for screens that show it (HUNT MODE's radar).
+    // 6 bytes; a WiFi hunt carries the BSSID here. Meaningful only while
+    // huntKind() != NONE.
+    const uint8_t* huntMac() const { return _huntMac; }
+    bool huntIsBle() const { return _huntKind == WatchKind::BLE; }
     uint8_t huntRssiCount() const { return _huntRssiCount; }
     int8_t  huntRssiAt(uint8_t idx) const;
 

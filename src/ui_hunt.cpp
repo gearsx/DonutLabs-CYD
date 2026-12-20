@@ -3,6 +3,11 @@
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
+#if defined(DONUT_LABS)
+#include "settings.h"
+#include <math.h>
+#include <string.h>
+#endif
 #include <Arduino.h>
 
 // -100..-30 dBm covers "barely there" to "right next to it" for both
@@ -124,6 +129,193 @@ static void drawButtons(TFT_eSPI& t, int w, int h, bool ask) {
     Theme::drawButton(t, bx, by, bw, bh, ask ? "[ YES ]" : "[ STOP ]", false);
 }
 
+#if defined(DONUT_LABS)
+// ---- HUNT RADAR (DONUT LABS) ---------------------------------------------
+// A detection-instrument take on the hunt gauge. Everything it shows is a real
+// reading from the engine. It is HONEST about one antenna: there is no bearing,
+// so the scope does not point anywhere. RADIUS is a proximity ESTIMATE from
+// signal strength (strong -> near the centre); the target rides a RANGE RING,
+// because with range only it could be at any bearing on that ring. The way to
+// narrow a search is to move and watch the ring shrink (WARMER) or grow
+// (COLDER) -- which the readout spells out. No direction is invented.
+static void rtext(TFT_eSPI& t, int x, int y, const char* s, uint16_t fg, uint8_t size, uint8_t align = 0) {
+    t.setTextFont(1); t.setTextSize(size); t.setTextWrap(false);
+    const int tw = t.textWidth(s);
+    t.setTextColor(fg);
+    t.setCursor(align == 1 ? x - tw / 2 : (align == 2 ? x - tw : x), y);
+    t.print(s);
+}
+
+static void drawHuntRadar(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int bodyTop, int bodyBottom) {
+    const int W = t.width();
+    const uint8_t rssiN = eng.huntRssiCount();
+
+    int8_t latestRssi = RSSI_LO;
+    float frac = 0.0f;
+    if (rssiN > 0) {
+        latestRssi = eng.huntRssiAt(rssiN - 1);
+        int v = latestRssi; if (v < RSSI_LO) v = RSSI_LO; if (v > RSSI_HI) v = RSSI_HI;
+        frac = (float)(v - RSSI_LO) / (float)(RSSI_HI - RSSI_LO);
+    }
+    const bool haveSig = rssiN > 0;
+
+    // ---- reaction / trend / caught logic (shared statics, as the gauge) ----
+    if (rssiN > 0 && !s_gotFirstSignal) { s_gotFirstSignal = true; Squachy::huntReaction(Squachy::HuntMoment::FIRST_SIGNAL); }
+    if (!s_everHot && !s_stalledFired && (now - s_enterMs) >= STALLED_MS) { s_stalledFired = true; Squachy::huntReaction(Squachy::HuntMoment::STALLED); }
+    if (rssiN > 0 && frac >= 0.92f) { if (!s_hotFired) { Squachy::huntReaction(Squachy::HuntMoment::HOT); s_hotFired = true; } s_everHot = true; }
+    else s_hotFired = false;
+    if (rssiN >= 2 && latestRssi >= CAUGHT_DBM && eng.huntRssiAt(rssiN - 2) >= CAUGHT_DBM) {
+        s_caughtUntil = now + CAUGHT_HOLD;
+        if (!s_caughtFired) { s_caughtFired = true; Squachy::huntReaction(Squachy::HuntMoment::HOT); }
+    } else if (rssiN >= 1 && latestRssi < CAUGHT_DBM - 10 && !uiHuntCaught()) s_caughtFired = false;
+    const bool caught = uiHuntCaught();
+
+    const char* trend = "ACQUIRING SIGNAL";
+    uint16_t trendCol = Theme::VAPOR_PURPLE;
+    const char* arrow = "";
+    if (rssiN >= 2) {
+        const uint8_t backIdx = (rssiN > 6) ? (rssiN - 6) : 0;
+        const int delta = (int)latestRssi - (int)eng.huntRssiAt(backIdx);
+        TrendState cur;
+        if (delta > 3)       { trend = "WARMER";  trendCol = Theme::GREEN; arrow = "\x18"; cur = TrendState::WARMER; }
+        else if (delta < -3) { trend = "COLDER";  trendCol = Theme::RED;   arrow = "\x19"; cur = TrendState::COLDER; }
+        else                 { trend = "STEADY";  trendCol = Theme::CYAN;  arrow = "\x7E"; cur = TrendState::STEADY; }
+        if (cur != s_lastTrend) {
+            if (cur == TrendState::WARMER) Squachy::huntReaction(Squachy::HuntMoment::WARMER);
+            else if (cur == TrendState::COLDER) Squachy::huntReaction(Squachy::HuntMoment::COLDER);
+            s_lastTrend = cur;
+        }
+    }
+
+    // proximity estimate from RSSI
+    const char* prox = "NO SIGNAL"; uint16_t proxCol = Theme::VAPOR_PURPLE;
+    if (haveSig) {
+        if (latestRssi >= -55)      { prox = "NEAR";   proxCol = Theme::GREEN; }
+        else if (latestRssi >= -75) { prox = "MEDIUM"; proxCol = Theme::AMBER; }
+        else                        { prox = "FAR";    proxCol = Theme::RED;   }
+    }
+
+    // ---- the scope ----
+    const int R = 84;
+    const int cx = R + 8;
+    const int cy = (bodyTop + bodyBottom) / 2;
+    const int rpx = cx + R + 12;            // readout column
+    const uint16_t dimP = Theme::blend(Theme::BG, Theme::PURPLE, 70);
+    t.fillCircle(cx, cy, R, Theme::blend(Theme::BG, Theme::PURPLE, 10));
+    for (int k = 1; k <= 3; k++) t.drawCircle(cx, cy, R * k / 3, dimP);
+    for (int a = 0; a < 8; a++) {
+        const float an = a * 0.785398f;
+        t.drawLine(cx, cy, cx + (int)lroundf(cosf(an) * R), cy + (int)lroundf(sinf(an) * R), Theme::blend(Theme::BG, Theme::PURPLE, 40));
+    }
+    t.drawCircle(cx, cy, R, Theme::blend(Theme::BG, Theme::CYAN, 110));
+    rtext(t, cx + R / 3 + 2, cy - 8, "NEAR", Theme::blend(Theme::BG, Theme::WHITE, 90), 1);
+    rtext(t, cx + 2 * R / 3 + 2, cy - 8, "FAR", Theme::blend(Theme::BG, Theme::WHITE, 90), 1);
+
+    const uint16_t needle = (frac < 0.5f)
+        ? Theme::blend(Theme::RED, Theme::AMBER, (uint16_t)(frac * 2.0f * 256))
+        : Theme::blend(Theme::AMBER, Theme::GREEN, (uint16_t)((frac - 0.5f) * 2.0f * 256));
+
+    // sweep hand with phosphor trail (decorative; not a bearing)
+    const float hand = (float)(now % 2600) / 2600.0f * 6.28318f - 1.5708f;
+    for (int k = 20; k >= 1; k--) {
+        const int al = 64 - k * 3; if (al <= 0) continue;
+        const float a = hand - k * 0.03f;
+        t.drawLine(cx, cy, cx + (int)lroundf(cosf(a) * R), cy + (int)lroundf(sinf(a) * R), Theme::blend(Theme::BG, Theme::GREEN, al));
+    }
+    t.drawLine(cx, cy, cx + (int)lroundf(cosf(hand) * R), cy + (int)lroundf(sinf(hand) * R), Theme::blend(Theme::BG, Theme::GREEN, 220));
+
+    // target range ring: a glowing circle at the estimated distance, with the
+    // blip painted where the sweep crosses it (phosphor), plus faint echoes
+    // around the ring -- the target could be at any bearing on it.
+    if (haveSig) {
+        const int tr = 8 + (int)((R - 8) * (1.0f - frac));
+        const int pulse = (int)(1.5f + 1.5f * sinf(now / 220.0f));
+        t.drawCircle(cx, cy, tr, Theme::blend(Theme::BG, needle, 150));
+        t.drawCircle(cx, cy, tr + pulse, Theme::blend(Theme::BG, needle, 70));
+        for (int e = 0; e < 6; e++) {
+            const float ea = hand - e * 1.0472f;                 // echoes trailing the sweep
+            const int al = 150 - e * 24; if (al <= 0) continue;
+            const int ex = cx + (int)lroundf(cosf(ea) * tr), ey = cy + (int)lroundf(sinf(ea) * tr);
+            t.fillCircle(ex, ey, e == 0 ? 3 : 2, Theme::blend(Theme::BG, e == 0 ? Theme::WHITE : needle, al));
+        }
+    } else {
+        rtext(t, cx, cy - 16, "ACQUIRING", Theme::blend(Theme::BG, Theme::WHITE, 150), 1, 1);
+        rtext(t, cx, cy - 4, "TARGET", Theme::blend(Theme::BG, Theme::WHITE, 110), 1, 1);
+    }
+
+    // centre: the instrument (you)
+    const int cr = 3 + (int)(1.5f * (0.5f + 0.5f * sinf(now / 300.0f)));
+    t.fillCircle(cx, cy, cr + 2, Theme::blend(Theme::BG, Theme::CYAN, 90));
+    t.fillCircle(cx, cy, cr, Theme::CYAN);
+    rtext(t, cx - R, bodyTop - 0, "HUNT RADAR", Theme::blend(Theme::BG, Theme::CYAN, 160), 1);
+
+    // ---- readout column ----
+    char pv[40];
+    const char* name = Privacy::name(eng.huntLabel(), pv, sizeof pv);
+    const int pw = W - rpx - 4;
+    int ry = bodyTop + 2;
+    const uint8_t nfs = ((int)strlen(name) * 12 <= pw) ? 2 : 1;
+    rtext(t, rpx, ry, name, Theme::CYAN, nfs); ry += nfs == 2 ? 20 : 11;
+
+    // MAC (BLE only, and not in Privacy Mode)
+    if (eng.huntIsBle() && !Settings::privacyMode()) {
+        const uint8_t* m = eng.huntMac();
+        char mac[20]; snprintf(mac, sizeof mac, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+        rtext(t, rpx, ry, mac, Theme::blend(Theme::BG, Theme::VAPOR_PURPLE, 230), 1);
+    } else if (!haveSig) {
+        rtext(t, rpx, ry, "waiting for a ping", Theme::blend(Theme::BG, Theme::WHITE, 150), 1);
+    }
+    ry += 14;
+
+    // big RSSI + trend arrow
+    char rb[16]; if (haveSig) snprintf(rb, sizeof rb, "%d", (int)latestRssi); else snprintf(rb, sizeof rb, "--");
+    t.setTextFont(1); t.setTextSize(3); t.setTextColor(Theme::WHITE); t.setTextWrap(false);
+    t.setCursor(rpx, ry); t.print(rb);
+    const int numW = t.textWidth(rb);
+    rtext(t, rpx + numW + 4, ry + 12, "dBm", Theme::blend(Theme::BG, Theme::WHITE, 200), 1);
+    if (haveSig && arrow[0]) rtext(t, rpx + numW + 4, ry, arrow, trendCol, 2);
+    ry += 26;
+
+    // proximity (estimate) + trend word
+    { char b[28]; snprintf(b, sizeof b, "%s", prox); rtext(t, rpx, ry, b, proxCol, 2);
+      rtext(t, rpx, ry + 16, "proximity (est.)", Theme::blend(Theme::BG, Theme::WHITE, 120), 1); }
+    ry += 30;
+    { char b[20]; snprintf(b, sizeof b, "%s %s", arrow, trend); rtext(t, rpx, ry, b, trendCol, 1); }
+    ry += 12;
+
+    // a little RSSI sparkline of the recent history
+    if (rssiN >= 2) {
+        const int sw = pw, sh = 18, sx = rpx, sy = ry;
+        t.drawFastHLine(sx, sy + sh, sw, dimP);
+        const int show = rssiN < 24 ? rssiN : 24;
+        int lpx = -1, lpy = 0;
+        for (int i = 0; i < show; i++) {
+            const int idx = rssiN - show + i;
+            int v = eng.huntRssiAt((uint8_t)idx); if (v < RSSI_LO) v = RSSI_LO; if (v > RSSI_HI) v = RSSI_HI;
+            const int px = sx + i * sw / (show - 1);
+            const int py = sy + sh - (v - RSSI_LO) * sh / (RSSI_HI - RSSI_LO);
+            if (lpx >= 0) t.drawLine(lpx, lpy, px, py, Theme::blend(Theme::BG, Theme::CYAN, 200));
+            lpx = px; lpy = py;
+        }
+    }
+
+    // honest footnote: distance is an estimate; there is no direction
+    rtext(t, rpx, bodyBottom - 18, "distance = estimate", Theme::blend(Theme::BG, Theme::WHITE, 120), 1);
+    rtext(t, rpx, bodyBottom - 8,  "no bearing info", Theme::blend(Theme::BG, Theme::WHITE, 120), 1);
+
+    // CAUGHT! overlay, as the gauge has it
+    if (caught) {
+        t.setTextFont(1); t.setTextSize(2);
+        const int cw2 = t.textWidth("CAUGHT!") + 16, ch2 = t.fontHeight() + 6;
+        const int bx = cx - cw2 / 2, by = cy - ch2 / 2;
+        t.fillRect(bx, by, cw2, ch2, Theme::GREEN);
+        t.drawRect(bx - 1, by - 1, cw2 + 2, ch2 + 2, Theme::WHITE);
+        t.setTextColor(Theme::BLACK, Theme::GREEN);
+        t.setCursor(bx + 8, by + 3); t.print("CAUGHT!");
+    }
+}
+#endif  // DONUT_LABS
+
 void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     int w = t.width(), h = t.height();
 
@@ -161,6 +353,14 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         return;
     }
     t.fillRect(0, bodyTop, w, bodyBottom - bodyTop, Theme::BG);
+
+#if defined(DONUT_LABS)
+    // DONUT LABS: the hunt is a radar instrument, not the speedometer gauge.
+    (void)advance;
+    drawHuntRadar(t, now, eng, bodyTop, bodyBottom);
+    drawButtons(t, w, h, false);
+    return;
+#endif
 
     // Mini Squachy cameo, same reduced-header-strip reuse ui_rawscan.cpp
     // and ui_watchalert.cpp already use -- his normal idle tick, just
