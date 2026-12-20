@@ -49,6 +49,18 @@ uint8_t s_page = 0;   // 0 SENSING, 1 SCOPE, 2 SNEAK, 3 VITALS
 const char* s_lastWord = nullptr;
 uint32_t s_wordAt = 0;
 
+// DONUT LABS adds a second view to HUMAN SENSING: a plan-position MOTION RADAR
+// over the very same one-link signal. The CYD is not SENSE_RICH (no page
+// system), so this is its own small toggle, gated to the Donut build so stock
+// SquachWatch is untouched. s_radar false = the dashboard, true = the radar.
+#if defined(DONUT_LABS) && !SENSE_RICH
+#define DONUT_RADAR 1
+bool s_radar = false;
+inline int donutDotsX(int W) { return (192 + (W - 74)) / 2 - 15; }   // the view dots in the title bar
+#else
+#define DONUT_RADAR 0
+#endif
+
 inline uint16_t mixc(uint16_t a, uint16_t b, int t256) { if (t256 < 0) t256 = 0; if (t256 > 256) t256 = 256; return Theme::blend(a, b, (uint16_t)t256); }
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 uint32_t hash32(uint32_t n) { n ^= 61; n ^= n >> 16; n += n << 3; n ^= n >> 4; n *= 0x27d4eb2d; n ^= n >> 15; return n; }
@@ -308,7 +320,10 @@ void statusLine(TFT_eSPI& t, uint32_t now) {
     if (SenseStore::heard() && s.chan) {
         const int W = t.width();
         // With the tag it has to clear the page dots, not just the dBm.
-        const int lim = cx == 84 ? W - 52 : (192 + (W - 74)) / 2 - 15 - 8;
+        int lim = cx == 84 ? W - 52 : (192 + (W - 74)) / 2 - 15 - 8;
+#if DONUT_RADAR
+        if (lim > donutDotsX(W) - 8) lim = donutDotsX(W) - 8;   // keep clear of the view dots
+#endif
         snprintf(b, sizeof b, "2.4 GHz ch %u  %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 > lim) snprintf(b, sizeof b, "ch %u %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 <= lim || cx == 84) textT(t, cx, 6, b, Theme::CYAN, 1);
@@ -582,6 +597,123 @@ void pageDots(TFT_eSPI& t) {
     }
 }
 #endif
+#if DONUT_RADAR
+// ---- MOTION RADAR (DONUT LABS) -------------------------------------------
+// A plan-position scope over the SAME one-link motion signal the dashboard
+// draws, and honest about what one WiFi antenna can know. There is no bearing,
+// so ANGLE is time: one sweep is the last RADAR_PERIOD, each azimuth a moment,
+// the newest reading at the hand and older ones trailing behind it -- exactly
+// how a real PPI repaints one bearing per revolution. RADIUS is motion
+// strength: a stronger disturbance paints a bolder contact nearer the centre.
+// So it reads as a radar finding movers, while every blip is a real motion
+// reading and nothing on it claims a location.
+const uint32_t RADAR_PERIOD = 6000;   // one sweep, ms (10 statuses/s -> ~60 azimuths)
+const int      RADAR_SPAN   = 60;     // samples shown, ~6 s
+
+int contactFloor(const Tiles& tl) { int f = tl.floor >= 0 ? tl.floor + 4 : 14; return f < 12 ? 12 : f; }
+
+void donutViewDots(TFT_eSPI& t) {
+    const int x0 = donutDotsX(t.width());
+    const uint16_t dim = mixc(Theme::BG, Theme::VAPOR_PURPLE, 150);
+    t.fillCircle(x0,      9, s_radar ? 2 : 3, s_radar ? dim : Theme::VAPOR_PINK);         // dashboard
+    t.fillCircle(x0 + 10, 9, s_radar ? 3 : 2, s_radar ? Theme::VAPOR_PINK : dim);         // radar
+    // a tiny radar glyph to the right, so the dots read as a view switch
+    const int gx = x0 + 20, gy = 9;
+    t.drawCircle(gx, gy, 4, mixc(Theme::BG, Theme::CYAN, 150));
+    t.drawLine(gx, gy, gx + 3, gy - 2, mixc(Theme::BG, Theme::GREEN, 200));
+    t.drawPixel(gx, gy, Theme::WHITE);
+}
+
+void radarScreen(TFT_eSPI& t, uint32_t now) {
+    const int W = t.width(), H = t.height();
+    const Bar bar = barGeom(W, H);
+    const int topY = 22, botY = bar.y - 4;
+    const int cy = (topY + botY) / 2;
+    int R = (botY - topY) / 2 - 2;
+    if (R > 84) R = 84;
+    const int cx = R + 10;              // scope left-weighted
+    const int rpx = cx + R + 12;        // right readout column
+    const int pw = W - rpx - 4;
+    const int mc = pw / 6 > 39 ? 39 : pw / 6;   // chars that fit the readout column
+
+    const SenseReport& s = SenseStore::last();
+    const bool live = SenseStore::fresh(now) && senseModeLive(s.mode);
+    const Word w = stateWord(now);
+    const uint16_t n = SenseStore::count();
+    const Tiles tl = tiles();
+    const int floorSc = contactFloor(tl);
+    const int scoreNow = (n && SenseStore::stateAt(n - 1) >= SENSE_STATE_STILL) ? SenseStore::scoreAt(n - 1) : 0;
+
+    // scope grid: range rings (radius = motion strength) and spokes
+    t.fillCircle(cx, cy, R, mixc(Theme::BG, Theme::PURPLE, 10));
+    for (int k = 1; k <= 3; k++) t.drawCircle(cx, cy, R * k / 3, mixc(Theme::BG, Theme::PURPLE, 70));
+    for (int a = 0; a < 8; a++) {
+        const float an = a * 0.785398f;
+        t.drawLine(cx, cy, cx + (int)lroundf(cosf(an) * R), cy + (int)lroundf(sinf(an) * R), mixc(Theme::BG, Theme::PURPLE, 45));
+    }
+    t.drawCircle(cx, cy, R, mixc(Theme::BG, Theme::CYAN, 120));
+    textT(t, cx - R, 23, "MOTION RADAR", mixc(Theme::BG, Theme::CYAN, 160), 1);
+
+    const float hand = (float)(now % RADAR_PERIOD) / RADAR_PERIOD * 6.28318f - 1.5708f;
+
+    // contacts: one per recent reading, trailing behind the hand, phosphor by age
+    if (n && live) {
+        for (int k = 0; k < RADAR_SPAN; k++) {
+            const int i = (int)n - 1 - k;
+            if (i < 0) break;
+            const int sc = SenseStore::stateAt((uint16_t)i) >= SENSE_STATE_STILL ? SenseStore::scoreAt((uint16_t)i) : 0;
+            if (sc < floorSc) continue;
+            const float age = (float)k / RADAR_SPAN;                 // 0 newest .. 1 oldest
+            const float ang = hand - age * 6.28318f;
+            float rr = (float)R * (1.0f - clampf((float)(sc - floorSc) / (float)(100 - floorSc), 0, 1));
+            if (rr < 10) rr = 10;
+            const int bx = cx + (int)lroundf(cosf(ang) * rr), by = cy + (int)lroundf(sinf(ang) * rr);
+            const int fade = (int)(230 * (1.0f - age)) + 20;
+            const bool hot = sc >= MOTION_LINE;
+            const uint16_t col = (SenseStore::presenceAt((uint16_t)i) || hot) ? Theme::VAPOR_PINK : Theme::CYAN;
+            const int sz = hot ? 3 : (sc >= floorSc + 10 ? 2 : 1);
+            t.fillCircle(bx, by, sz + 1, mixc(Theme::BG, col, fade / 4));          // halo
+            t.fillCircle(bx, by, sz, mixc(Theme::BG, col, fade > 255 ? 255 : fade));
+        }
+    }
+
+    // sweep hand with a short trailing wedge
+    for (int k = 22; k >= 1; k--) {
+        const int al = 70 - k * 3;
+        if (al <= 0) continue;
+        const float a = hand - k * 0.028f;
+        t.drawLine(cx, cy, cx + (int)lroundf(cosf(a) * R), cy + (int)lroundf(sinf(a) * R), mixc(Theme::BG, Theme::GREEN, al));
+    }
+    t.drawLine(cx, cy, cx + (int)lroundf(cosf(hand) * R), cy + (int)lroundf(sinf(hand) * R), mixc(Theme::BG, Theme::GREEN, 230));
+    t.fillCircle(cx + (int)lroundf(cosf(hand) * R), cy + (int)lroundf(sinf(hand) * R), 2, Theme::WHITE);
+
+    // centre: presence pulse (green still, pink presence)
+    const uint16_t pcol = s.presence ? Theme::VAPOR_PINK : Theme::GREEN;
+    const int pr = 3 + (int)(2.0f * (0.5f + 0.5f * sinf(now / 300.0f)));
+    t.fillCircle(cx, cy, pr + 2, mixc(Theme::BG, pcol, 90));
+    t.fillCircle(cx, cy, pr, pcol);
+    if (!n || !live) textT(t, cx, cy - 18, live ? "LISTENING" : "NO SIGNAL", mixc(Theme::BG, Theme::WHITE, 150), 1, 1);
+
+    // right readout column
+    int ry = topY + 6;
+    const uint8_t fs = ((int)strlen(w.w) * 12 <= pw) ? 2 : 1;
+    textT(t, rpx, ry, w.w, w.c, fs); ry += fs == 2 ? 22 : 12;
+    { char sb[40]; snprintf(sb, sizeof sb, "%.*s", mc, w.sub); textT(t, rpx, ry, sb, mixc(Theme::BG, Theme::WHITE, 170), 1); } ry += 18;
+    { char b[16]; snprintf(b, sizeof b, "MOTION %d", scoreNow);
+      textT(t, rpx, ry, b, scoreNow >= MOTION_LINE ? Theme::VAPOR_PINK : mixc(Theme::BG, Theme::WHITE, 210), 1); } ry += 13;
+    { const int pk = senseCydSpecPeak(); const float hz = pk > 0 ? pk * senseCydSpecBinHz() : 0.0f;
+      char b[20]; if (hz > 0.05f) snprintf(b, sizeof b, "RHYTHM %.2fHz", hz); else snprintf(b, sizeof b, "RHYTHM --");
+      textT(t, rpx, ry, b, mixc(Theme::BG, Theme::VAPOR_PURPLE, 220), 1); } ry += 13;
+    { int c = 0; for (int k = 0; k < RADAR_SPAN; k++) { const int i = (int)n - 1 - k; if (i < 0) break;
+        const int sc = SenseStore::stateAt((uint16_t)i) >= SENSE_STATE_STILL ? SenseStore::scoreAt((uint16_t)i) : 0; if (sc >= floorSc) c++; }
+      char b[18]; snprintf(b, sizeof b, "CONTACTS %d", c); textT(t, rpx, ry, b, mixc(Theme::BG, Theme::WHITE, 200), 1); }
+
+    // honest legend, so nobody reads a blip as a place
+    textT(t, rpx, botY - 28, "range = motion", mixc(Theme::BG, Theme::WHITE, 120), 1);
+    textT(t, rpx, botY - 18, "energy, not a", mixc(Theme::BG, Theme::WHITE, 120), 1);
+    textT(t, rpx, botY - 8,  "location", mixc(Theme::BG, Theme::WHITE, 120), 1);
+}
+#endif  // DONUT_RADAR
 }  // namespace
 
 void uiSensingInit(TFT_eSPI& t) {
@@ -589,6 +721,9 @@ void uiSensingInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 #if SENSE_RICH
     s_page = (uint8_t)(Settings::sensePage() & 3);   // the last page, across a restart too
+#endif
+#if DONUT_RADAR
+    s_radar = (Settings::sensePage() == 1);          // the last view, across a restart too
 #endif
     s_enterMs = s_lastMs = millis();
     s_lastWord = nullptr;
@@ -607,6 +742,16 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
         buttons(t);
         return;
     }
+#if DONUT_RADAR
+    if (s_radar) {
+        radarScreen(t, now);
+        Theme::drawTitleBar(t, ">> HUMAN SENSING <<");
+        statusLine(t, now);
+        donutViewDots(t);
+        buttons(t);
+        return;
+    }
+#endif
 #if SENSE_RICH
     // The chest signal runs only while VITALS is showing (~116 KB of PSRAM).
     senseCydVitals(s_page == 3);
@@ -631,12 +776,27 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
 #if SENSE_RICH
     pageDots(t);
 #endif
+#if DONUT_RADAR
+    donutViewDots(t);
+#endif
     buttons(t);
 }
 
 SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
     s_L = &layFor(screenW, screenH);
     const Bar g = barGeom(screenW, screenH);
+#if DONUT_RADAR
+    // The view dots in the title bar: tap to switch DASHBOARD <-> MOTION RADAR.
+    {
+        const int x0 = donutDotsX(screenW);
+        if (y < 20 && x >= x0 - 12 && x <= x0 + 28) {
+            s_radar = !s_radar;
+            Settings::setSensePage(s_radar ? 1 : 0);
+            s_lastWord = nullptr;
+            return SensingTap::NONE;
+        }
+    }
+#endif
 #if SENSE_RICH
     // The page dots: a tap on them turns the page (left half back, right half on).
     {
@@ -659,6 +819,9 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
         }
         return SensingTap::NONE;
     }
+#if DONUT_RADAR
+    if (s_radar) return SensingTap::NONE;   // radar view has no banner controls
+#endif
     // No saved network: the banner is the way to add one. With no button bar
     // (the boards with no touch screen), a press on the banner is RECAL.
     if (y >= s_L->bnY && y < s_L->bnY + s_L->bnH) {
