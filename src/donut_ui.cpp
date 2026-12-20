@@ -71,6 +71,92 @@ void draw(TFT_eSPI& t, Img img, int x0, int y0) {
         }
     }
 }
+
+// ---- RGB channel-shift (chromatic aberration) ----------------------------
+// The logo drawn as three colour channels pulled apart horizontally: the red
+// channel sampled `shift` px to one side, the blue channel `shift` px to the
+// other, green down the middle. Where the three line up (the solid body) the
+// true colour is rebuilt; at the edges they miss, leaving red and cyan
+// fringes -- the retro "misregistered print / glitched signal" look. A pixel
+// is drawn only where at least one channel's source is opaque, so the logo
+// still floats on whatever is beneath it, same as draw().
+//
+// One row of palette indices is decoded at a time (all three samples share
+// the row y), so this holds no heap and costs one LOGO_ROW_MAX byte buffer on
+// the stack. Equal-colour spans are coalesced into drawFastHLine, which the
+// flat donut body makes cheap.
+static const int LOGO_ROW_MAX = 210;   // LOCKUP_W, the widest logo
+
+void drawAberration(TFT_eSPI& t, Img img, int x0, int y0, int shift) {
+    const Desc d = desc(img);
+    if (shift <= 0 || (int)d.w > LOGO_ROW_MAX) { draw(t, img, x0, y0); return; }
+
+    uint8_t row[LOGO_ROW_MAX];
+    uint32_t i = 0;         // RLE decoder cursor, carried across rows
+    int run = 0;
+    uint8_t val = 0;
+    auto nextIdx = [&]() -> uint8_t {
+        if (run == 0) {
+            if (i >= d.len) return 0;
+            const uint8_t b = d.rle[i++];
+            run = (b >> 4) + 1;
+            val = b & 15;
+        }
+        run--;
+        return val;
+    };
+    auto colAt = [&](int x) -> uint32_t {
+        // 0xFFFFFFFF means "transparent here"; otherwise the packed 565 colour.
+        const int xr = x - shift, xb = x + shift;
+        const uint8_t ri = (xr >= 0 && xr < (int)d.w) ? row[xr] : 0;
+        const uint8_t gi = row[x];
+        const uint8_t bi = (xb >= 0 && xb < (int)d.w) ? row[xb] : 0;
+        if (!ri && !gi && !bi) return 0xFFFFFFFFu;
+        uint16_t c = 0;
+        if (ri) c |= d.pal[ri] & 0xF800;
+        if (gi) c |= d.pal[gi] & 0x07E0;
+        if (bi) c |= d.pal[bi] & 0x001F;
+        return c;
+    };
+    for (int y = 0; y < (int)d.h; y++) {
+        for (int x = 0; x < (int)d.w; x++) row[x] = nextIdx();
+        int x = 0;
+        while (x < (int)d.w) {
+            const uint32_t c = colAt(x);
+            if (c == 0xFFFFFFFFu) { x++; continue; }
+            int xe = x + 1;
+            while (xe < (int)d.w && colAt(xe) == c) xe++;
+            t.drawFastHLine(x0 + x, y0 + y, xe - x, (uint16_t)c);
+            x = xe;
+        }
+    }
+}
+
+// How far to pull the channels apart at time `now`: a gentle 0-2 px drift
+// with a brief ~5 px kick about every 2.3 s, so it reads as a living signal
+// rather than a steady blur. 0 when the theme does not animate (CLASSIC).
+int glitchShift(uint32_t now) {
+    if (!DonutTheme::animated()) return 0;
+    float s = 1.1f + 1.1f * sinf(now * 0.0045f);
+    const uint32_t ph = now % 2300;
+    if (ph < 150) s += 4.0f * (1.0f - ph / 150.0f);
+    int v = (int)(s + 0.5f);
+    if (v < 0) v = 0;
+    if (v > 6) v = 6;
+    return v;
+}
+
+// drawFit, with the channel-shift glitch animated from `now`.
+void drawFitGlitch(TFT_eSPI& t, int cx, int top, int availH, uint32_t now, int pad) {
+    static const Img order[] = { Img::DONUT_L, Img::DONUT_M, Img::DONUT_MS, Img::DONUT_S };
+    for (Img img : order) {
+        const int h = height(img);
+        if (h + pad <= availH) {
+            drawAberration(t, img, cx - width(img) / 2, top + (availH - h) / 2, glitchShift(now));
+            return;
+        }
+    }
+}
 }  // namespace DonutLogo
 
 // ============================================================================
@@ -400,7 +486,13 @@ void draw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int barY, bool 
     // ---- header: the corner icons stay where main.cpp hit-tests them ------
     // (Theme::TITLE_ICON_W at each end; the caller draws them afterwards).
     const int lx = Theme::TITLE_ICON_W + 2;
-    DonutLogo::draw(t, DonutLogo::Img::DONUT_S, lx, 1);
+    {
+        // The header mark glitches too, but gently: it is only 25 px wide, so
+        // the channel split is capped where a big kick would tear it apart.
+        int hs = DonutLogo::glitchShift(now);
+        if (hs > 2) hs = 2;
+        DonutLogo::drawAberration(t, DonutLogo::Img::DONUT_S, lx, 1, hs);
+    }
     DonutLogo::draw(t, DonutLogo::Img::WORDMARK, lx + DonutLogo::width(DonutLogo::Img::DONUT_S) + 4, 7);
     {
         // Under the header: a line in the theme's own manner.
@@ -1081,7 +1173,7 @@ void tick(TFT_eSPI& t, uint32_t now, uint32_t el) {
     const int lh = DonutLogo::height(DonutLogo::Img::LOCKUP);
     const int lx = (w - lw) / 2;
     const int ly = (h - 30 - lh) / 2 > 2 ? (h - 30 - lh) / 2 : 2;
-    DonutLogo::draw(t, DonutLogo::Img::LOCKUP, lx, ly);
+    DonutLogo::drawAberration(t, DonutLogo::Img::LOCKUP, lx, ly, DonutLogo::glitchShift(now));
 
     // A progress rail under the logo: the 3 s the splash is up.
     const int barW = w * 2 / 3, bx = (w - barW) / 2, by = h - 20;

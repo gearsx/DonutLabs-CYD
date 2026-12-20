@@ -791,7 +791,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     } else {
 #if defined(DONUT_LABS)
         // No pet: the Donut Labs mark holds the space during a focus block.
-        DonutLogo::drawFit(t, cx, top, feet - top);
+        DonutLogo::drawFitGlitch(t, cx, top, feet - top, now);
 #else
         // Still, and quiet: no idle chatter over a focus block. His own
         // height is about 58 rows at scale 1, so he fills the band.

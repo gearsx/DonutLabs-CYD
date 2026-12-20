@@ -33,6 +33,13 @@ void draw(TFT_eSPI& t, Img img, int x, int y);
 // The largest donut (L, M, MS, S) that fits availH, centred on cx in the
 // band [top, top + availH). Draws nothing if not even the small one fits.
 void drawFit(TFT_eSPI& t, int cx, int top, int availH, int pad = 6);
+// Like draw(), but with the red and blue channels pulled `shift` px apart
+// (chromatic aberration). shift <= 0 falls back to draw().
+void drawAberration(TFT_eSPI& t, Img img, int x, int y, int shift);
+// The channel shift for an animated glitch at time `now` (0 on CLASSIC).
+int  glitchShift(uint32_t now);
+// drawFit with the glitch animated from `now`.
+void drawFitGlitch(TFT_eSPI& t, int cx, int top, int availH, uint32_t now, int pad = 6);
 }
 
 namespace DonutTheme {

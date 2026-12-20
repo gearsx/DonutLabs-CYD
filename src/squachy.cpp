@@ -8438,8 +8438,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // DONUT LABS: no pet. The space it stood in carries the Donut mark,
     // still, centred: the largest that fits.
     {
-        (void)now;
-        DonutLogo::drawFit(t, cx, topY, availHeight);
+        DonutLogo::drawFitGlitch(t, cx, topY, availHeight, now);
         return;   // DONUT LABS: no pet
     }
 #endif
