@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Donut Labs — Firmware Installer</title>
+<meta name="description" content="Flash Donut Labs firmware onto your ESP32 CYD board right from your browser.">
+<link rel="icon" href="donut-mark.png">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root{
+    --bg:#05060c; --panel:#0c1020; --panel2:#111733;
+    --blue:#1565ff; --cyan:#00e5ff; --cyan-dim:#0a7f98;
+    --ink:#e8ecf8; --muted:#8a93b2;
+    --line:#1d2444; --green:#15ff72; --amber:#ffb020; --red:#ff4d5e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1100px 650px at 50% -8%, #0d1430 0%, rgba(13,20,48,0) 60%),
+      radial-gradient(900px 600px at 90% 110%, #0a1b24 0%, rgba(10,27,36,0) 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; min-height:100vh;
+    background-attachment:fixed;
+  }
+  /* falling matrix rain (blue) */
+  #matrix{position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.5}
+  /* faint tech grid over the rain */
+  body::before{
+    content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(70,110,200,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(70,110,200,.045) 1px, transparent 1px);
+    background-size:34px 34px;
+    mask-image:radial-gradient(circle at 50% 30%, #000 0%, transparent 75%);
+  }
+  .wrap{position:relative; z-index:1; max-width:820px; margin:0 auto; padding:40px 20px 70px}
+  header{text-align:center; margin-bottom:6px}
+  .logo{width:230px; max-width:72vw; height:auto; filter:drop-shadow(0 6px 34px rgba(0,160,255,.4))}
+  .sub{color:var(--muted); font-size:15px; margin-top:16px}
+
+  .card{
+    background:linear-gradient(180deg, rgba(12,16,32,.92) 0%, rgba(9,13,26,.94) 100%);
+    backdrop-filter:blur(2px);
+    border:1px solid var(--line); border-radius:16px;
+    padding:26px; margin:26px 0;
+    box-shadow:0 20px 60px rgba(0,0,0,.45);
+  }
+
+  /* the flash hero */
+  .flash{
+    text-align:center;
+    background:
+      radial-gradient(400px 180px at 50% 0%, rgba(0,160,255,.12), transparent 70%),
+      linear-gradient(180deg,rgba(10,19,40,.94),rgba(10,15,31,.96));
+    border:1px solid #223063;
+  }
+  .flash h2{margin:0 0 6px; font-size:19px; letter-spacing:.04em}
+  .flash p{margin:0 0 18px; color:var(--muted); font-size:14px}
+
+  /* panel picker */
+  .panel-pick{display:inline-flex; gap:0; margin:0 0 20px; border:1px solid #223063;
+    border-radius:12px; overflow:hidden; background:#0a1024}
+  .seg{appearance:none; cursor:pointer; border:0; background:transparent;
+    color:var(--muted); font:700 13px/1.1 inherit; letter-spacing:.06em;
+    padding:11px 18px; transition:background .15s, color .15s; text-align:center}
+  .seg small{display:block; font-weight:500; font-size:10.5px; letter-spacing:.04em;
+    margin-top:3px; opacity:.8}
+  .seg + .seg{border-left:1px solid #223063}
+  .seg.active{background:linear-gradient(180deg,#143a66,#0f2b53); color:#fff}
+  .seg.active small{color:#9fd4ff; opacity:1}
+
+  esp-web-install-button{ --esp-tools-button-color:#fff; display:block; }
+  .flash-btn{
+    appearance:none; cursor:pointer; border:0; border-radius:12px;
+    font:800 17px/1 inherit; letter-spacing:.08em; text-transform:uppercase;
+    color:#021018; padding:16px 34px;
+    background:linear-gradient(180deg,#19f0ff,#0aa6ff);
+    box-shadow:0 0 0 1px rgba(255,255,255,.2) inset, 0 10px 28px rgba(0,170,255,.4);
+    transition:transform .08s ease, box-shadow .2s ease;
+  }
+  .flash-btn:hover{transform:translateY(-1px); box-shadow:0 0 0 1px rgba(255,255,255,.3) inset, 0 14px 34px rgba(0,190,255,.55)}
+  .flash-btn:active{transform:translateY(0)}
+  .flash-btn .ico{margin-right:8px}
+  .unsupported,.not-allowed{
+    display:inline-block; background:#2a1420; border:1px solid #5a2030;
+    color:#ffc0c8; border-radius:10px; padding:12px 16px; font-size:14px; max-width:520px
+  }
+  .unsupported b{color:#fff}
+
+  h3.sec{
+    font-size:13px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--cyan); margin:0 0 14px; display:flex; align-items:center; gap:10px;
+  }
+  h3.sec::before{content:""; width:7px; height:7px; border-radius:50%;
+    background:var(--cyan); box-shadow:0 0 10px var(--cyan)}
+
+  /* demo clip */
+  .demo{text-align:center}
+  .demo-stage{display:inline-block; padding:14px; border-radius:16px;
+    background:radial-gradient(260px 160px at 50% 20%, rgba(0,170,255,.16), transparent 70%);}
+  .demo img{width:320px; max-width:84vw; height:auto; image-rendering:pixelated;
+    border-radius:10px; border:1px solid #27407a;
+    box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 18px 50px rgba(0,120,255,.3);}
+  .demo .cap{color:var(--muted); font-size:13px; margin-top:12px}
+
+  .what li{margin:7px 0}
+  .what b{color:#fff}
+
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+  @media (max-width:560px){ .grid{grid-template-columns:1fr} }
+  .tile{background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:16px}
+  .tile h4{margin:0 0 6px; font-size:14px; color:#fff; letter-spacing:.03em}
+  .tile p{margin:0; color:var(--muted); font-size:13px}
+
+  ol.steps{counter-reset:s; list-style:none; padding:0; margin:0}
+  ol.steps li{position:relative; padding:10px 0 10px 46px; border-bottom:1px solid #141a30}
+  ol.steps li:last-child{border-bottom:0}
+  ol.steps li::before{
+    counter-increment:s; content:counter(s);
+    position:absolute; left:0; top:9px; width:30px; height:30px; border-radius:9px;
+    display:grid; place-items:center; font-weight:800; font-size:14px;
+    color:#021018; background:linear-gradient(180deg,#19f0ff,#0aa6ff);
+  }
+  ol.steps b{color:#fff}
+
+  .warn{
+    background:linear-gradient(180deg,#241a0a,#1b1407); border:1px solid #5c4410;
+    border-radius:12px; padding:16px 18px; display:flex; gap:14px; align-items:flex-start;
+  }
+  .warn .i{font-size:22px; line-height:1}
+  .warn p{margin:0; font-size:14px; color:#ffe2a8}
+  .warn b{color:#fff}
+
+  code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px}
+  .mono{
+    background:#070b16; border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; color:#bfe3ff; overflow-x:auto; white-space:pre; font-size:12.5px;
+  }
+  a{color:var(--cyan)}
+  a.dl{display:inline-block; margin-top:6px; color:#cfe8ff; text-decoration:none; border-bottom:1px dotted #3a567f}
+  a.dl:hover{color:#fff}
+
+  footer{text-align:center; color:#5b6485; font-size:12px; margin-top:34px; line-height:1.9}
+  footer .hash{word-break:break-all; color:#44507a}
+  .ver{color:var(--cyan)}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<div class="wrap">
+
+  <header>
+    <img class="logo" src="donutlabs-logo.png" alt="Donut Labs — Designed. Tested. Glazed.">
+    <p class="sub">Firmware web installer — flash your board straight from this page.</p>
+  </header>
+
+  <!-- DEMO CLIP -->
+  <section class="card demo">
+    <h3 class="sec" style="justify-content:center">See it running</h3>
+    <div class="demo-stage">
+      <img src="donutlabs-demo.gif" alt="Donut Labs boot sequence and HUNT radar demo">
+    </div>
+    <p class="cap">Power-on boot reel → live <b>HUNT radar</b> locking onto a tracked device. Captured on the 2.8″ CYD screen.</p>
+  </section>
+
+  <!-- FLASH -->
+  <section class="card flash">
+    <h2>Install Donut Labs <span class="ver">v1.6</span></h2>
+    <p>Pick your display panel, connect the board by USB, then click to flash. No app or driver bundle to install.</p>
+
+    <div class="panel-pick" role="group" aria-label="Display panel">
+      <button class="seg active" type="button"
+        data-manifest="manifest-st7789.json"
+        data-bin="donutlabs-v1.6-full.bin"
+        data-sha="2225f4df44585fe0aa63e5ef05755b18da9b1b0c610574ff3140ef7e57393b68">
+        ST7789<small>most CYD boards</small>
+      </button>
+      <button class="seg" type="button"
+        data-manifest="manifest-ili9341.json"
+        data-bin="donutlabs-v1.6-ili9341-full.bin"
+        data-sha="e686c8b520b88e047bdd86ea344451cc52302d8b864497191df1d8e4a4d4a8f4">
+        ILI9341<small>older / wrong colors</small>
+      </button>
+    </div>
+
+    <esp-web-install-button id="installer" manifest="manifest-st7789.json">
+      <button class="flash-btn" slot="activate"><span class="ico">⚡</span>Flash my board</button>
+      <span slot="unsupported" class="unsupported">
+        <b>This browser can’t flash.</b> Open this page in <b>Chrome</b> or <b>Edge</b> on a
+        desktop/laptop (the Web Serial API isn’t available in Firefox, Safari, or on phones).
+      </span>
+      <span slot="not-allowed" class="not-allowed">
+        You must use <b>HTTPS</b> (or localhost). Make sure this page is served over https://.
+      </span>
+    </esp-web-install-button>
+
+    <p style="color:var(--muted);font-size:12.5px;margin:16px 0 0">
+      Not sure which panel? Choose <b>ST7789</b> first. If the screen looks wrong afterward
+      (inverted or swapped colors), re-flash with <b>ILI9341</b>.
+    </p>
+  </section>
+
+  <!-- WHAT IT DOES -->
+  <section class="card">
+    <h3 class="sec">What this flash does</h3>
+    <ul class="what">
+      <li><b>Installs the complete Donut Labs firmware</b> — bootloader, partition table and the
+        app — onto an <b>ESP32-2432S028 “CYD”</b> 2.8″ touchscreen board.</li>
+      <li><b>It is a full, clean install.</b> The board is erased first, so any firmware already on
+        it and all of its saved data (touch calibration, logs, saved settings) are wiped and
+        replaced with a fresh Donut Labs image.</li>
+      <li><b>Nothing leaves your computer.</b> The firmware is sent from this page to the board over
+        the USB cable by your browser — there’s no cloud step and no account.</li>
+      <li>After it finishes the board reboots on its own, plays the Donut Labs boot sequence, and on
+        first run asks you to <b>calibrate the touchscreen</b> and <b>set the date &amp; time</b>.</li>
+    </ul>
+
+    <h3 class="sec" style="margin-top:22px">What you get</h3>
+    <div class="grid">
+      <div class="tile"><h4>Wi-Fi &amp; BLE scanner</h4><p>Live sniffing of nearby Wi-Fi frames and Bluetooth advertisements, with a running detections log.</p></div>
+      <div class="tile"><h4>HUNT radar</h4><p>Pick a device and track it on a radar-style display — RSSI, estimated proximity, and a warmer/colder guide.</p></div>
+      <div class="tile"><h4>Human sensing</h4><p>A presence / motion radar view that reacts to people and movement around the board.</p></div>
+      <div class="tile"><h4>Appearance &amp; Themes</h4><p>One menu for themes, backgrounds, brightness and a custom accent — restyle the whole UI live.</p></div>
+    </div>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <section class="card">
+    <h3 class="sec">Before you start</h3>
+    <div class="grid">
+      <div class="tile"><h4>A supported browser</h4><p>Desktop <b>Google Chrome</b> or <b>Microsoft Edge</b>. Firefox, Safari and phones can’t flash over USB.</p></div>
+      <div class="tile"><h4>A data USB cable</h4><p>Must carry data, not charge-only. Plug the board directly into the computer.</p></div>
+      <div class="tile"><h4>The right panel</h4><p>Most CYD boards use the <b>ST7789</b>. Some use the <b>ILI9341</b> — if colors look wrong after flashing, re-flash with the other option above.</p></div>
+      <div class="tile"><h4>USB driver (maybe)</h4><p>Most CYD boards use a <b>CH340</b> USB chip. If no port appears, install the CH340 driver and replug.</p></div>
+    </div>
+  </section>
+
+  <!-- STEPS -->
+  <section class="card">
+    <h3 class="sec">How to flash</h3>
+    <ol class="steps">
+      <li><b>Plug in</b> the board with a USB data cable.</li>
+      <li><b>Choose your panel</b> (ST7789 or ILI9341), then <b>click “Flash my board.”</b></li>
+      <li><b>Pick the serial port</b> in the browser popup (often shown as <i>USB-SERIAL CH340</i> or <i>Silicon Labs</i>), then connect.</li>
+      <li><b>Choose “Install Donut Labs”</b> and confirm the erase when asked.</li>
+      <li><b>Wait ~1–2 minutes.</b> When it’s done the board reboots into the boot sequence. Don’t unplug while it’s writing.</li>
+    </ol>
+  </section>
+
+  <!-- WARNING -->
+  <section class="card" style="padding:0; border:0; background:none; box-shadow:none; margin-top:0">
+    <div class="warn">
+      <div class="i">⚠️</div>
+      <p><b>This erases the board.</b> A full install wipes everything already on it, including saved
+      touch calibration and logs. That’s expected for a fresh install — just know there’s no undo,
+      and you’ll recalibrate touch on first boot.</p>
+    </div>
+  </section>
+
+  <!-- MANUAL -->
+  <section class="card">
+    <h3 class="sec">Manual install (fallback)</h3>
+    <p class="sub" style="margin-top:0">If the in-browser flasher won’t connect, download the image for your panel and flash it with
+      <a href="https://github.com/espressif/esptool" target="_blank" rel="noopener">esptool</a>:</p>
+    <a class="dl" id="dlLink" href="donutlabs-v1.6-full.bin" download>⬇ Download <span id="dlName">donutlabs-v1.6-full.bin</span> (full 4 MB image)</a>
+    <div class="mono" style="margin-top:12px">esptool --chip esp32 --port &lt;YOUR_PORT&gt; --baud 921600 write-flash 0x0 <span id="dlCmd">donutlabs-v1.6-full.bin</span></div>
+    <p class="sub">Replace <kbd>&lt;YOUR_PORT&gt;</kbd> with e.g. <kbd>COM5</kbd> (Windows) or <kbd>/dev/ttyUSB0</kbd> (Linux) /
+      <kbd>/dev/cu.usbserial-*</kbd> (macOS). On esptool v3, the command is <kbd>write_flash</kbd> (underscore).</p>
+  </section>
+
+  <footer>
+    <div>firmware <span class="ver">v1.6</span> · ESP32 CYD · <span id="ftPanel">ST7789</span></div>
+    <div>Full image · 4 MB · flash offset 0x0</div>
+    <div class="hash">SHA-256 <span id="ftHash">2225f4df44585fe0aa63e5ef05755b18da9b1b0c610574ff3140ef7e57393b68</span></div>
+    <div style="margin-top:10px">
+      <a href="https://github.com/gearsx/DonutLabs-CYD" target="_blank" rel="noopener">Source &amp; firmware on GitHub</a>
+      · built on <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">SquachWatch‑CYD</a>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// ---- panel picker: swap the manifest + manual-download details ----
+(function(){
+  const installer = document.getElementById('installer');
+  const dlLink = document.getElementById('dlLink');
+  const dlName = document.getElementById('dlName');
+  const dlCmd  = document.getElementById('dlCmd');
+  const ftPanel= document.getElementById('ftPanel');
+  const ftHash = document.getElementById('ftHash');
+  document.querySelectorAll('.seg').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.seg').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const bin = btn.dataset.bin;
+      installer.setAttribute('manifest', btn.dataset.manifest);
+      dlLink.setAttribute('href', bin);
+      dlName.textContent = bin;
+      dlCmd.textContent  = bin;
+      ftPanel.textContent = btn.textContent.trim().split('\n')[0];
+      ftHash.textContent = btn.dataset.sha;
+    });
+  });
+})();
+
+// ---- subtle blue falling matrix ----
+(function(){
+  const c = document.getElementById('matrix');
+  const ctx = c.getContext('2d');
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/\\{}[]=+*#01'.split('');
+  let cols, drops, fs;
+  function size(){
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    fs = Math.max(13, Math.round(window.innerWidth/80));
+    cols = Math.ceil(c.width / fs);
+    drops = new Array(cols).fill(0).map(()=>Math.random()*-40);
+  }
+  size(); window.addEventListener('resize', size);
+  function draw(){
+    ctx.fillStyle = 'rgba(5,6,12,0.14)';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.font = fs + "px ui-monospace, Menlo, Consolas, monospace";
+    for(let i=0;i<cols;i++){
+      const x = i*fs, y = drops[i]*fs;
+      const ch = chars[(Math.random()*chars.length)|0];
+      // leading glyph brighter cyan, trail deep blue
+      ctx.fillStyle = Math.random() < 0.03 ? 'rgba(130,230,255,0.9)' : 'rgba(30,120,255,0.55)';
+      ctx.fillText(ch, x, y);
+      if (y > c.height && Math.random() > 0.975) drops[i] = Math.random()*-20;
+      drops[i] += 0.5;
+    }
+  }
+  let last=0;
+  (function loop(t){
+    if (t-last > 55){ draw(); last=t; }
+    requestAnimationFrame(loop);
+  })(0);
+})();
+</script>
+</body>
+</html>

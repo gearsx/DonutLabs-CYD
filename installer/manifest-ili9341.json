@@ -1,0 +1,13 @@
+{
+  "name": "Donut Labs (ILI9341)",
+  "version": "1.6",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "donutlabs-v1.6-ili9341-full.bin", "offset": 0 }
+      ]
+    }
+  ]
+}
