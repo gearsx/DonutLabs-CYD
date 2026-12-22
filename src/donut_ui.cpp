@@ -419,6 +419,7 @@ bool inRect(const Rect& r, int x, int y) { return x >= r.x && x < r.x + r.w && y
 struct Layout {
     bool  wide;
     int   headH;
+    int   nTiles;   // 3 in BASIC (the main tools), 5 in ADVANCED
     Rect  status;
     Rect  metric[3];
     Rect  tile[5];
@@ -439,12 +440,22 @@ Layout layout(int w, int h, int barY) {
         L.metric[i] = { (int16_t)(m + i * (mw + gap)), (int16_t)y, (int16_t)mw, (int16_t)metricH };
     y += metricH + gap;
     const int bottom = barY - gap;
+    // BASIC consolidates the hub to the three main tools (SETTINGS, THEMES,
+    // SENSING); ADVANCED keeps all five. The technical tiles (SYSTEM, ABOUT)
+    // are a mode switch away, never lost.
+    const int nT = Settings::basicMode() ? 3 : 5;
+    L.nTiles = nT;
     if (L.wide) {
-        const int tw = (w - 2 * m - 4 * gap) / 5;
-        for (int i = 0; i < 5; i++)
+        const int tw = (w - 2 * m - (nT - 1) * gap) / nT;
+        for (int i = 0; i < nT; i++)
+            L.tile[i] = { (int16_t)(m + i * (tw + gap)), (int16_t)y, (int16_t)tw, (int16_t)(bottom - y) };
+    } else if (nT <= 3) {
+        // Basic portrait: one clean row of three, full height.
+        const int tw = (w - 2 * m - (nT - 1) * gap) / nT;
+        for (int i = 0; i < nT; i++)
             L.tile[i] = { (int16_t)(m + i * (tw + gap)), (int16_t)y, (int16_t)tw, (int16_t)(bottom - y) };
     } else {
-        // Portrait: three across, then two wider ones under them.
+        // Advanced portrait: three across, then two wider ones under them.
         const int th = (bottom - y - gap) / 2;
         const int t3 = (w - 2 * m - 2 * gap) / 3, t2 = (w - 2 * m - gap) / 2;
         for (int i = 0; i < 3; i++)
@@ -490,8 +501,10 @@ void pressed(Tile tile, uint32_t now) { s_pressTile = tile; s_pressAt = now ? no
 
 Tile hit(int x, int y, int w, int h, int barY) {
     const Layout L = layout(w, h, barY);
-    static const Tile order[5] = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
-    for (int i = 0; i < 5; i++)
+    static const Tile orderAdv[5]   = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
+    static const Tile orderBasic[3] = { Tile::SETTINGS, Tile::THEME, Tile::SENSING };
+    const Tile* order = L.nTiles <= 3 ? orderBasic : orderAdv;
+    for (int i = 0; i < L.nTiles; i++)
         if (inRect(L.tile[i], x, y)) return order[i];
     if (inRect(L.metric[0], x, y)) return Tile::DETECTED;
     return Tile::NONE;
@@ -622,10 +635,14 @@ void draw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int barY, bool 
     }
 
     // ---- navigation tiles --------------------------------------------------
-    static const char* const labels[5] = { "SETTINGS", "THEMES", "SENSING", "SYSTEM", "ABOUT" };
-    static const Tile order[5] = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
+    static const char* const labelsAdv[5]   = { "SETTINGS", "THEMES", "SENSING", "SYSTEM", "ABOUT" };
+    static const Tile        orderAdv[5]     = { Tile::SETTINGS, Tile::THEME, Tile::SENSING, Tile::SYSTEM, Tile::ABOUT };
+    static const char* const labelsBasic[3] = { "SETTINGS", "THEMES", "SENSING" };
+    static const Tile        orderBasic[3]   = { Tile::SETTINGS, Tile::THEME, Tile::SENSING };
+    const char* const* labels = L.nTiles <= 3 ? labelsBasic : labelsAdv;
+    const Tile*        order  = L.nTiles <= 3 ? orderBasic  : orderAdv;
     const bool pressLive = s_pressTile != Tile::NONE && now - s_pressAt < 180;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < L.nTiles; i++) {
         const Rect& r = L.tile[i];
         const bool hot = pressLive && s_pressTile == order[i];
         panel(t, r.x, r.y, r.w, r.h, nullptr, now);
