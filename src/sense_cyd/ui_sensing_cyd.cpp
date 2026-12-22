@@ -819,15 +819,19 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
         }
         return SensingTap::NONE;
     }
+    // No saved network: the whole screen is a "tap here to save a network"
+    // prompt, so a tap anywhere below the title bar -- not only on the banner
+    // strip, and on the MOTION RADAR view too -- opens WIFI NETWORKS. The
+    // button bar and the view dots are handled above, so this never swallows a
+    // real control. (It used to require hitting the banner rectangle exactly,
+    // which was easy to miss.)
+    if (!senseCydNetwork()[0]) return SensingTap::ADD_WIFI;
 #if DONUT_RADAR
     if (s_radar) return SensingTap::NONE;   // radar view has no banner controls
 #endif
-    // No saved network: the banner is the way to add one. With no button bar
-    // (the boards with no touch screen), a press on the banner is RECAL.
-    if (y >= s_L->bnY && y < s_L->bnY + s_L->bnH) {
-        if (!senseCydNetwork()[0]) return SensingTap::ADD_WIFI;
-        if (!s_L->btOn) return SensingTap::RECAL;
-    }
+    // A network is set: on the boards with no button bar (no touch screen), a
+    // press on the banner is RECAL.
+    if (!s_L->btOn && y >= s_L->bnY && y < s_L->bnY + s_L->bnH) return SensingTap::RECAL;
     return SensingTap::NONE;
 }
 #if SENSE_RICH
