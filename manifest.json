@@ -1,12 +1,12 @@
 {
   "name": "Donut Labs",
-  "version": "1.6",
+  "version": "1.7",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
-        { "path": "donutlabs-v1.6-full.bin", "offset": 0 }
+        { "path": "donutlabs-v1.7-st7789-full.bin", "offset": 0 }
       ]
     }
   ]
