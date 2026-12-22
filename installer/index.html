@@ -169,20 +169,20 @@
 
   <!-- FLASH -->
   <section class="card flash">
-    <h2>Install Donut Labs <span class="ver">v1.6</span></h2>
+    <h2>Install Donut Labs <span class="ver">v1.7</span></h2>
     <p>Pick your display panel, connect the board by USB, then click to flash. No app or driver bundle to install.</p>
 
     <div class="panel-pick" role="group" aria-label="Display panel">
       <button class="seg active" type="button"
         data-manifest="manifest-st7789.json"
-        data-bin="donutlabs-v1.6-full.bin"
-        data-sha="2225f4df44585fe0aa63e5ef05755b18da9b1b0c610574ff3140ef7e57393b68">
+        data-bin="donutlabs-v1.7-st7789-full.bin"
+        data-sha="a4e4bc7fc98ff54ef8fcd2820f1c61f94147cacd5ff46f7ed7568484c0deb6fb">
         ST7789<small>most CYD boards</small>
       </button>
       <button class="seg" type="button"
         data-manifest="manifest-ili9341.json"
-        data-bin="donutlabs-v1.6-ili9341-full.bin"
-        data-sha="e686c8b520b88e047bdd86ea344451cc52302d8b864497191df1d8e4a4d4a8f4">
+        data-bin="donutlabs-v1.7-ili9341-full.bin"
+        data-sha="dc27e077bc2a119998038c3543f006e2de6aabbe994dc2e1fcdce24cdbe525ca">
         ILI9341<small>older / wrong colors</small>
       </button>
     </div>
@@ -266,16 +266,16 @@
     <h3 class="sec">Manual install (fallback)</h3>
     <p class="sub" style="margin-top:0">If the in-browser flasher won’t connect, download the image for your panel and flash it with
       <a href="https://github.com/espressif/esptool" target="_blank" rel="noopener">esptool</a>:</p>
-    <a class="dl" id="dlLink" href="donutlabs-v1.6-full.bin" download>⬇ Download <span id="dlName">donutlabs-v1.6-full.bin</span> (full 4 MB image)</a>
-    <div class="mono" style="margin-top:12px">esptool --chip esp32 --port &lt;YOUR_PORT&gt; --baud 921600 write-flash 0x0 <span id="dlCmd">donutlabs-v1.6-full.bin</span></div>
+    <a class="dl" id="dlLink" href="donutlabs-v1.7-st7789-full.bin" download>⬇ Download <span id="dlName">donutlabs-v1.7-st7789-full.bin</span> (full 4 MB image)</a>
+    <div class="mono" style="margin-top:12px">esptool --chip esp32 --port &lt;YOUR_PORT&gt; --baud 921600 write-flash 0x0 <span id="dlCmd">donutlabs-v1.7-st7789-full.bin</span></div>
     <p class="sub">Replace <kbd>&lt;YOUR_PORT&gt;</kbd> with e.g. <kbd>COM5</kbd> (Windows) or <kbd>/dev/ttyUSB0</kbd> (Linux) /
       <kbd>/dev/cu.usbserial-*</kbd> (macOS). On esptool v3, the command is <kbd>write_flash</kbd> (underscore).</p>
   </section>
 
   <footer>
-    <div>firmware <span class="ver">v1.6</span> · ESP32 CYD · <span id="ftPanel">ST7789</span></div>
+    <div>firmware <span class="ver">v1.7</span> · ESP32 CYD · <span id="ftPanel">ST7789</span></div>
     <div>Full image · 4 MB · flash offset 0x0</div>
-    <div class="hash">SHA-256 <span id="ftHash">2225f4df44585fe0aa63e5ef05755b18da9b1b0c610574ff3140ef7e57393b68</span></div>
+    <div class="hash">SHA-256 <span id="ftHash">a4e4bc7fc98ff54ef8fcd2820f1c61f94147cacd5ff46f7ed7568484c0deb6fb</span></div>
     <div style="margin-top:10px">
       <a href="https://github.com/gearsx/DonutLabs-CYD" target="_blank" rel="noopener">Source &amp; firmware on GitHub</a>
       · built on <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">SquachWatch‑CYD</a>
