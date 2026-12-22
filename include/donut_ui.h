@@ -77,16 +77,22 @@ bool hitBack(int x, int y, int w, int h);
 }
 
 namespace DonutSetTime {
-// SET DATE & TIME: the board has no clock chip and the Donut build never
-// goes online for the time, so the owner sets it here. From Settings >
-// SYSTEM, from a tap on the DESK clock, and -- forced, with no CANCEL --
-// straight after every touch calibration.
-enum class Tap : uint8_t { NONE, SET, CANCEL };
+// SET DATE & TIME: the board has no battery-backed clock chip, so time is
+// lost whenever power is removed. The owner can set it here by hand -- from
+// Settings > SYSTEM, from a tap on the DESK clock, and -- forced, with no
+// CANCEL -- straight after every touch calibration -- or tap SYNC to fetch
+// the time over WiFi (NTP) from a saved network, which the board also tries
+// once on its own at boot when the clock is not trusted.
+enum class Tap : uint8_t { NONE, SET, CANCEL, SYNC };
 void init(TFT_eSPI& t, bool forced);
 void tick(TFT_eSPI& t, uint32_t now);
 // Every frame, with the touch as it is now: the -/+ buttons repeat while
-// held. Returns SET once the clock took the time, CANCEL on CANCEL.
+// held. Returns SET once the clock took the time, CANCEL on CANCEL, SYNC
+// when the WiFi-sync button is released (the caller does the sync).
 Tap touch(bool down, int x, int y, uint32_t now, int w, int h);
+// A one-line result/status shown on the preview row for a few seconds
+// (e.g. "TIME SYNCED", "NO SAVED WIFI IN RANGE"). Pass millis() as now.
+void setStatus(const char* msg, uint16_t color, uint32_t now);
 bool forced();
 }
 

@@ -1014,6 +1014,15 @@ static int8_t s_held = -1;        // button held: field*2 + (0 minus, 1 plus); 2
 static uint32_t s_heldAt = 0, s_nextRepeat = 0;
 static bool s_wasDown = false;
 static uint32_t s_errorUntil = 0;
+static char     s_status[40] = {0};   // a WiFi-sync result, shown on the preview row
+static uint16_t s_statusCol  = 0;
+static uint32_t s_statusUntil = 0;
+
+void setStatus(const char* msg, uint16_t color, uint32_t now) {
+    snprintf(s_status, sizeof s_status, "%s", msg ? msg : "");
+    s_statusCol  = color;
+    s_statusUntil = now + 3500;
+}
 
 static int daysIn(int y, int m) {
     static const uint8_t D[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
@@ -1071,10 +1080,21 @@ static Geo geo(int w, int h) {
     return g;
 }
 static int rowY(const Geo& g, int f) { return g.top + f * g.rowH; }
-static void actRects(int w, const Geo& g, int& setX, int& setW, int& canX, int& canW) {
-    if (s_forced) { setW = w - 24; setX = 12; canX = canW = 0; return; }
-    canW = (w - 36) / 3; canX = 12;
-    setX = canX + canW + 12; setW = w - 12 - setX;
+// Action buttons. Forced (after calibration): [SYNC][SET TIME AND CONTINUE].
+// Otherwise three across: [CANCEL][SYNC][SET].
+static void actRects(int w, const Geo& g, int& setX, int& setW, int& canX, int& canW,
+                     int& synX, int& synW) {
+    const int edge = 12, pad = 8;
+    if (s_forced) {
+        synX = edge; synW = w >= 300 ? 72 : 60;
+        setX = synX + synW + pad; setW = w - edge - setX;
+        canX = canW = 0;
+        return;
+    }
+    const int third = (w - 2 * edge - 2 * pad) / 3;
+    canX = edge;              canW = third;
+    synX = canX + canW + pad; synW = third;
+    setX = synX + synW + pad; setW = w - edge - setX;
 }
 
 static void valueText(int f, char* out, size_t n) {
@@ -1116,7 +1136,9 @@ void tick(TFT_eSPI& t, uint32_t now) {
 
     // The preview: what the clock will read, weekday included.
     const int py = rowY(g, F_COUNT) + 3;
-    if (now < s_errorUntil) {
+    if (now < s_statusUntil && s_status[0]) {
+        textCentered(t, w / 2, py, s_status, s_statusCol, 1, 1);
+    } else if (now < s_errorUntil) {
         textCentered(t, w / 2, py, "THAT TIME WAS NOT ACCEPTED", Theme::AMBER, 1, 1);
     } else {
         const time_t tt = composed();
@@ -1128,9 +1150,10 @@ void tick(TFT_eSPI& t, uint32_t now) {
         textCentered(t, w / 2, py, buf, s_forced ? Theme::AMBER : Theme::blend(Theme::CYAN, Theme::BG, 70), 1, 1);
     }
 
-    int setX, setW, canX, canW;
-    actRects(w, g, setX, setW, canX, canW);
+    int setX, setW, canX, canW, synX, synW;
+    actRects(w, g, setX, setW, canX, canW, synX, synW);
     if (canW) Theme::drawButton(t, canX, g.actY, canW, g.actH, "CANCEL", s_held == 21, 1);
+    Theme::drawButton(t, synX, g.actY, synW, g.actH, "SYNC", s_held == 22, 1);
     Theme::drawButton(t, setX, g.actY, setW, g.actH, s_forced ? "SET TIME AND CONTINUE" : "SET", s_held == 20, 1);
 }
 
@@ -1158,11 +1181,12 @@ static int8_t hit(int x, int y, int w, int h) {
         if (x > g.valX + g.valW * 2 / 3)   return (int8_t)(f * 2 + 1);
         return -1;
     }
-    int setX, setW, canX, canW;
-    actRects(w, g, setX, setW, canX, canW);
+    int setX, setW, canX, canW, synX, synW;
+    actRects(w, g, setX, setW, canX, canW, synX, synW);
     if (y >= g.actY - 4 && y <= g.actY + g.actH + 4) {
         if (x >= setX && x <= setX + setW) return 20;
         if (canW && x >= canX && x <= canX + canW) return 21;
+        if (x >= synX && x <= synX + synW) return 22;
     }
     return -1;
 }
@@ -1202,6 +1226,8 @@ Tap touch(bool down, int x, int y, uint32_t now, int w, int h) {
             }
         } else if (s_held == 21) {
             out = Tap::CANCEL;
+        } else if (s_held == 22) {
+            out = Tap::SYNC;
         }
         s_held = -1;
     }

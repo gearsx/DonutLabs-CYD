@@ -5361,6 +5361,82 @@ static bool beginWifiUpdate() {
     return false;
 }
 
+#if defined(DONUT_LABS)
+// ---- WiFi time sync (NTP) --------------------------------------------------
+// The CYD has no battery-backed clock, so the time is lost at every power-off.
+// This joins a saved network just long enough for one NTP round trip (the
+// same Clock::syncWait the WiFi update uses), then hands the radio straight
+// back to the detector. Blocking by design: it runs from the SET DATE & TIME
+// screen's SYNC button and once at boot, both of which can spare a few
+// seconds. The radio handoff mirrors HUMAN SENSING (sense_cyd.cpp): the
+// detector pauses with startUpdateRadio(), and WiFi.disconnect(false,false)
+// leaves the radio up for stopUpdateRadio() to resume on.
+#if defined(ARDUINO_ARCH_ESP32)
+#include <WiFi.h>
+#endif
+enum class DonutSync : uint8_t { OK, NO_SAVED, NO_NET, NO_JOIN, NO_NTP };
+
+static DonutSync donutWifiTimeSync() {
+#if defined(ARDUINO_ARCH_ESP32)
+    if (OtaWifi::savedCount() == 0) return DonutSync::NO_SAVED;
+    // A plain "working" screen: this call blocks while WiFi joins.
+    tft.fillScreen(Theme::BG);
+    tft.setTextColor(Theme::CYAN, Theme::BG);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextFont(1); tft.setTextSize(2);
+    tft.drawString("SYNCING OVER WIFI", tft.width() / 2, tft.height() / 2 - 8);
+    tft.setTextSize(1);
+    tft.setTextColor(Theme::blend(Theme::CYAN, Theme::BG, 90), Theme::BG);
+    tft.drawString("joining a saved network...", tft.width() / 2, tft.height() / 2 + 14);
+    tft.setTextDatum(TL_DATUM);
+
+    engine.startUpdateRadio();
+    WiFi.disconnect(false, false);
+    delay(100);
+    WiFi.mode(WIFI_STA);
+    // Passive scan, like every other scan this firmware makes.
+    const int n = WiFi.scanNetworks(false, false, true, 150);
+    int8_t best = -1; int bestRssi = -200;
+    for (int j = 0; j < n; j++) {
+        const int8_t k = OtaWifi::savedIndexOf(WiFi.SSID(j).c_str());
+        if (k >= 0 && WiFi.RSSI(j) > bestRssi) { best = k; bestRssi = WiFi.RSSI(j); }
+    }
+    WiFi.scanDelete();
+
+    DonutSync res;
+    if (best < 0) {
+        res = DonutSync::NO_NET;
+    } else {
+        char ssid[33]; snprintf(ssid, sizeof ssid, "%s", OtaWifi::savedSsidAt((uint8_t)best));
+        char pass[65] = ""; OtaWifi::savedPassAt((uint8_t)best, pass, sizeof pass);
+        WiFi.begin(ssid, pass[0] ? pass : nullptr);
+        memset(pass, 0, sizeof pass);
+        const uint32_t t0 = millis();
+        while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(100);
+        if (WiFi.status() != WL_CONNECTED) res = DonutSync::NO_JOIN;
+        else res = Clock::syncWait(3500) ? DonutSync::OK : DonutSync::NO_NTP;
+    }
+    // Leave the radio the way the WiFi update does: no association, radio up.
+    WiFi.disconnect(false, false);
+    engine.stopUpdateRadio();
+    return res;
+#else
+    return DonutSync::NO_SAVED;   // the emulator has no radio
+#endif
+}
+
+// The result as a short line + colour for the SET TIME status row / a toast.
+static const char* donutSyncMsg(DonutSync r, uint16_t& col) {
+    switch (r) {
+        case DonutSync::OK:       col = Theme::GREEN; return "TIME SYNCED";
+        case DonutSync::NO_SAVED: col = Theme::AMBER; return "NO WIFI SAVED -- ADD ONE FIRST";
+        case DonutSync::NO_NET:   col = Theme::AMBER; return "NO SAVED WIFI IN RANGE";
+        case DonutSync::NO_JOIN:  col = Theme::RED;   return "COULD NOT JOIN WIFI";
+        default:                  col = Theme::RED;   return "NO TIME FROM NETWORK";
+    }
+}
+#endif
+
 static void enterWifiPass(const char* ssid) {
     state = AppState::WIFI_PASS;
     transitionStart = millis();
@@ -9940,6 +10016,25 @@ void loop() {
     s_pushAccumUs = 0;
     FramePush::newFrame();
     uint32_t now = millis();
+#if defined(DONUT_LABS) && defined(ARDUINO_ARCH_ESP32)
+    // Once a boot, when settled on a home screen: if the clock is not trusted
+    // (the CYD has no battery-backed clock, so a power-off loses it) and a
+    // WiFi network is saved, fetch the time over NTP. This is what makes the
+    // clock "hold" across power cycles without a hardware RTC.
+    {
+        static bool s_bootSyncTried = false;
+        if (!s_bootSyncTried && now > 7000 &&
+            (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL) &&
+            !Clock::trusted() && OtaWifi::savedCount() > 0) {
+            s_bootSyncTried = true;
+            const DonutSync r = donutWifiTimeSync();
+            uint16_t col; const char* msg = donutSyncMsg(r, col);
+            Serial.printf("[donut] boot wifi time sync: %s\n", msg);
+            if (r == DonutSync::OK) Theme::showToast("TIME SYNCED", "over WiFi", Theme::GREEN);
+            now = millis();   // the sync blocked for a few seconds
+        }
+    }
+#endif
     // The breather's end: the toast for whatever it held, on the main screen
     // only (a card or a menu opened meanwhile leaves it for later).
     if (s_breatherUntil && !alertBreathing(now) && state == AppState::CLEAR) {
@@ -11349,6 +11444,14 @@ void loop() {
                 leaveDonutSetTime();
             } else if (st == DonutSetTime::Tap::CANCEL) {
                 leaveDonutSetTime();
+            } else if (st == DonutSetTime::Tap::SYNC) {
+                const DonutSync r = donutWifiTimeSync();
+                uint16_t col; const char* msg = donutSyncMsg(r, col);
+                Serial.printf("[donut] wifi time sync: %s\n", msg);
+                // Re-read the (possibly synced) clock into the fields, then
+                // show the result on the preview row.
+                DonutSetTime::init(*canvas, DonutSetTime::forced());
+                DonutSetTime::setStatus(msg, col, millis());
             }
             break;
         }
