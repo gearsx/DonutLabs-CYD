@@ -148,15 +148,42 @@ int glitchShift(uint32_t now) {
     return v < 0 ? 0 : (v > 3 ? 3 : v);
 }
 
-// drawFit, with the channel-shift glitch animated from `now`.
+// drawFit, with the channel-shift glitch animated from `now`, plus -- when the
+// theme animates -- a slow idle float and a sonar ping that rises from behind
+// the mark and swells past its edge. Subtle motion so the big desk donut reads
+// as live, not a static sticker; on-theme for a detector, and tinted to the
+// theme's accent so it follows whatever palette is set.
 void drawFitGlitch(TFT_eSPI& t, int cx, int top, int availH, uint32_t now, int pad) {
     static const Img order[] = { Img::DONUT_L, Img::DONUT_M, Img::DONUT_MS, Img::DONUT_S };
     for (Img img : order) {
         const int h = height(img);
-        if (h + pad <= availH) {
-            drawAberration(t, img, cx - width(img) / 2, top + (availH - h) / 2, glitchShift(now));
-            return;
+        if (h + pad > availH) continue;
+        const int w = width(img);
+        int dy = 0;
+        if (DonutTheme::animated()) {
+            // A gentle float: a couple of pixels, about a 1.8 s cycle.
+            dy = (int)lroundf(2.2f * sinf((float)now * 0.0035f));
+            // The ping: a ring that grows from just outside the mark and fades
+            // as it goes. Drawn BEFORE the mark, so the mark sits on top and
+            // only the part past its edge shows -- an outward pulse. Two rings,
+            // half a period apart, so the pulse never fully empties.
+            const int ccx = cx;
+            const int ccy = top + (availH - h) / 2 + dy + h / 2;
+            const int rMin = (w < h ? w : h) / 2;
+            const uint32_t PING = 2600;
+            for (int k = 0; k < 2; k++) {
+                float pp = (float)((now + k * (PING / 2)) % PING) / (float)PING;  // 0..1
+                int amt = (int)(140.0f * (1.0f - pp));            // bright near the mark
+                if (amt <= 0) continue;
+                if (amt > 256) amt = 256;
+                const int R = rMin + 2 + (int)(26.0f * pp);
+                const uint16_t c = Theme::blend(Theme::BG, Theme::CYAN, (uint16_t)amt);
+                t.drawCircle(ccx, ccy, R, c);
+                if (pp < 0.4f) t.drawCircle(ccx, ccy, R + 1, c);  // a touch thicker as it leaves
+            }
         }
+        drawAberration(t, img, cx - w / 2, top + (availH - h) / 2 + dy, glitchShift(now));
+        return;
     }
 }
 }  // namespace DonutLogo
