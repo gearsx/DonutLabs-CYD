@@ -258,6 +258,17 @@ namespace Settings {
     bool       boringMode();
     void       toggleBoringMode();
 
+    // DONUT LABS: Basic vs Advanced UI. Basic shows only the essentials
+    // (theme, brightness, sensing, clock, Wi-Fi) with everything else behind
+    // one ADVANCED tap; Advanced is the full settings surface. basicMode()
+    // true = Basic. New installs start in Basic; the first-boot pick (tracked
+    // by modeChosen()) lets someone switch before they ever reach the home
+    // screen. No setting is ever removed by the mode -- only hidden.
+    bool       basicMode();
+    void       setBasicMode(bool on);
+    bool       modeChosen();
+    void       setModeChosen(bool v);
+
     // 32..255 — floor keeps the backlight from going fully dark and
     // unreadable via the settings screen itself.
     uint8_t    brightness();

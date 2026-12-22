@@ -141,6 +141,7 @@ enum class SettingsRow : uint8_t {
     DONUT_SET_TIME,   // on the SYSTEM page: SET DATE & TIME
     DONUT_ABOUT,      // on the SYSTEM page: the Donut Labs ABOUT screen (version, hardware, credits)
     DONUT_RESTART,    // on the SYSTEM page: restart the device (asks first)
+    SIMPLE_MODE,      // pinned to the top of the MAIN page: toggles BASIC <-> ADVANCED
 #endif
     BACK,
     COUNT,

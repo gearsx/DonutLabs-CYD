@@ -13342,6 +13342,14 @@ void loop() {
                         case SettingsRow::DONUT_ABOUT:   enterDonutAbout(true); break;
                         case SettingsRow::DONUT_SET_TIME: enterDonutSetTime(false, AppState::SETTINGS); break;
                         case SettingsRow::DONUT_RESTART: uiSettingsSetConfirm(row); break;
+                        case SettingsRow::SIMPLE_MODE:
+                            // Flip BASIC <-> ADVANCED, remember the choice (so the
+                            // first-boot pick never reappears once touched), and
+                            // rebuild MAIN from the top so the new list reads clean.
+                            Settings::setBasicMode(!Settings::basicMode());
+                            Settings::setModeChosen(true);
+                            uiSettingsOpenPage(SettingsPage::MAIN);
+                            break;
 #endif
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
                         case SettingsRow::DESK_MODE:    uiSettingsOpenPage(SettingsPage::DESK); break;

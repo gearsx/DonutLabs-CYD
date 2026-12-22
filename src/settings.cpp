@@ -169,6 +169,8 @@ static uint8_t     s_sqSizeIx = 1;
 static uint8_t     s_brightness = 255;
 static Confidence  s_minConf    = Confidence::LOW_CONF;
 static bool        s_boringMode = false;
+static bool        s_basicMode  = true;    // DONUT: Basic by default for new installs
+static bool        s_modeChosen = false;   // DONUT: first-boot Basic/Advanced pick not yet made
 static bool        s_alleyUnlocked = false;   // ALLEY CAT earned (the deja vu cat)
 
 // ---- power saver ---------------------------------------------------------
@@ -755,6 +757,8 @@ void load() {
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
     if ((uint8_t)s_minConf > (uint8_t)Confidence::HIGH_CONF) s_minConf = Confidence::LOW_CONF;
     s_boringMode = s_prefs.getBool("boring", false);
+    s_basicMode  = s_prefs.getBool("basicmode", true);
+    s_modeChosen = s_prefs.getBool("modechosen", false);
     s_alleyUnlocked = s_prefs.getBool("alleyCat", false);
     // BLACK only exists while boring mode does. A board that saved it and
     // then had boring mode turned off -- or one restored from someone
@@ -1319,6 +1323,11 @@ void stepTimeZone(int dir) {
 }
 
 bool boringMode() { return s_boringMode; }
+
+bool basicMode() { return s_basicMode; }
+void setBasicMode(bool on) { s_basicMode = on; s_prefs.putBool("basicmode", on); }
+bool modeChosen() { return s_modeChosen; }
+void setModeChosen(bool v) { s_modeChosen = v; s_prefs.putBool("modechosen", v); }
 
 void toggleBoringMode() {
     s_boringMode = !s_boringMode;

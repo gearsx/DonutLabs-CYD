@@ -191,6 +191,25 @@ static const SettingsRow ALL_ROWS[] = {
 };
 static const uint8_t ALL_ROWS_N = sizeof(ALL_ROWS) / sizeof(ALL_ROWS[0]);
 
+#if defined(DONUT_LABS)
+// DONUT LABS -- BASIC mode. The whole of the MAIN settings page for a new
+// person: the five things anyone touches, nothing else. The SIMPLE_MODE row
+// is prepended by buildDisplayList (it toggles over to ADVANCED, which shows
+// ALL_ROWS). No setting here is removed in Basic -- it is simply the only
+// list shown until someone asks for everything. Drawn as a flat list with no
+// section headers, since five rows need no signposting.
+static const SettingsRow BASIC_ROWS[] = {
+    SettingsRow::THEME,          // the look
+    SettingsRow::BRIGHTNESS,     // how bright
+#if defined(SENSE_CYD_APP)
+    SettingsRow::SENSING,        // HUMAN SENSING
+#endif
+    SettingsRow::DONUT_SET_TIME, // the clock
+    SettingsRow::WIFI_NETWORKS,  // Wi-Fi, for time sync and lookups
+};
+static const uint8_t BASIC_ROWS_N = sizeof(BASIC_ROWS) / sizeof(BASIC_ROWS[0]);
+#endif
+
 // The APPEARANCE page: everything about how HE looks, then everything about
 // how the SCREEN looks. The Legend's aura only gets a row once he has an aura
 // to put out.
@@ -605,10 +624,11 @@ struct DisplayItem {
 static DisplayItem s_fullItems[LIST_MAX_N + 7];
 static uint8_t     s_fullN = 0;
 static uint8_t buildDisplayList(DisplayItem* out) {
-    SettingsRow rows[LIST_MAX_N + 2];   // + the two tracking rows
+    SettingsRow rows[LIST_MAX_N + 3];   // + the mode row and the two tracking rows
     uint8_t n = 0;
     const SettingsRow* src = ALL_ROWS;
     uint8_t            srcN = ALL_ROWS_N;
+    bool               basicFlat = false;   // DONUT Basic MAIN: a flat list, no headers
     if (s_page == SettingsPage::APPEARANCE) { src = APPEARANCE_ROWS; srcN = APPEARANCE_ROWS_N; }
     else if (s_page == SettingsPage::SYSTEM) { src = SYSTEM_ROWS;    srcN = SYSTEM_ROWS_N; }
     else if (s_page == SettingsPage::DESK)   { src = DESK_ROWS;      srcN = DESK_ROWS_N; }
@@ -623,9 +643,22 @@ static uint8_t buildDisplayList(DisplayItem* out) {
 #if defined(TWATCH_S3)
     else if (s_page == SettingsPage::WATCH)  { src = WATCH_ROWS;     srcN = WATCH_ROWS_N; }
 #endif
+#if defined(DONUT_LABS)
+    // BASIC mode trades the whole MAIN list for the five essentials. Every
+    // other page (APPEARANCE, SYSTEM, DESK...) is unchanged -- they are only
+    // reached from ADVANCED, so Basic never lands on one.
+    if (s_page == SettingsPage::MAIN && Settings::basicMode()) {
+        src = BASIC_ROWS; srcN = BASIC_ROWS_N; basicFlat = true;
+    }
+    // The MODE toggle is pinned to the very top of MAIN in both modes, so the
+    // way from BASIC to ADVANCED (and back) is always the first thing seen.
+    if (s_page == SettingsPage::MAIN) rows[n++] = SettingsRow::SIMPLE_MODE;
+#endif
     // The tracking rows come first on the main page, and only when a target is
     // actually set -- the whole point is that a watch stops being invisible.
-    if (s_page == SettingsPage::MAIN) {
+    // (ADVANCED only: Basic keeps strictly to its five, and a live hunt is
+    // still shown and clearable on the detector screen itself.)
+    if (s_page == SettingsPage::MAIN && !basicFlat) {
         if (s_hasWatch) rows[n++] = SettingsRow::WATCH_TARGET;
         if (s_hasHunt)  rows[n++] = SettingsRow::HUNT_TARGET;
     }
@@ -671,7 +704,12 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // top of the list and read as a heading in its own right. It lives in
         // the SQUACHY cluster now, so that exemption would suppress the
         // SQUACHY header whenever APPEARANCE happened to come first in it.
-        const bool headerless = s_appearance && rows[i] == SettingsRow::BACK;
+        bool headerless = s_appearance && rows[i] == SettingsRow::BACK;
+#if defined(DONUT_LABS)
+        // Basic's five essentials are a flat list; and the MODE toggle pinned
+        // at the top of ADVANCED carries no heading of its own.
+        if (basicFlat || rows[i] == SettingsRow::SIMPLE_MODE) headerless = true;
+#endif
         if (!headerless && (!haveLastGroup || g != lastGroup)) {
             out[count].isHeader = true;
             out[count].group = g;
@@ -2144,6 +2182,12 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         case SettingsRow::DONUT_RESTART:
             label = "RESTART DEVICE";
+            break;
+        case SettingsRow::SIMPLE_MODE:
+            // A plain state toggle: it names the mode you are in; a tap flips
+            // it. In BASIC the value doubles as the door to everything else.
+            label = "MODE";
+            value = Settings::basicMode() ? "BASIC >" : "ADVANCED >";
             break;
 #endif
         case SettingsRow::UPDATE_FIRMWARE:
