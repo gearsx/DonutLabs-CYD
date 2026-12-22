@@ -786,6 +786,12 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
     s_L = &layFor(screenW, screenH);
     const Bar g = barGeom(screenW, screenH);
 #if DONUT_RADAR
+    Serial.printf("[tap] x=%d y=%d radar=%d net=[%s] bnY=%d bnH=%d bnEnd=%d gy=%d btOn=%d\n",
+                  x, y, (int)s_radar, senseCydNetwork(),
+                  (int)s_L->bnY, (int)s_L->bnH, (int)(s_L->bnY + s_L->bnH),
+                  (int)g.y, (int)s_L->btOn);
+#endif
+#if DONUT_RADAR
     // The view dots in the title bar: tap to switch DASHBOARD <-> MOTION RADAR.
     {
         const int x0 = donutDotsX(screenW);
