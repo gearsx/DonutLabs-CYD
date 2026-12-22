@@ -725,6 +725,86 @@ bool hitBack(int x, int y, int w, int h) { return Theme::pinnedBackHit(x, y, w, 
 }  // namespace DonutAbout
 
 // ============================================================================
+// MODE PICK: the first-boot BASIC / ADVANCED chooser
+// ============================================================================
+namespace DonutModePick {
+
+struct Card { int x, y, w, h; };
+
+// Shared by draw and hit so a tap always lands on what's on screen.
+static void layout(int w, int h, int& wmX, int& wmY, int& titleY,
+                   Card& basic, Card& adv, int& footY) {
+    const int wmW = DonutLogo::width(DonutLogo::Img::WORDMARK);
+    const int wmH = DonutLogo::height(DonutLogo::Img::WORDMARK);
+    wmX = (w - wmW) / 2;
+    wmY = 6;
+    titleY = wmY + wmH + 5;
+    const int m = 10;
+    const int top = titleY + 13;
+    footY = h - 11;
+    const int gap = 8;
+    const int availH = (footY - 3) - top;
+    const int ch = (availH - gap) / 2;
+    basic = { m, top, w - 2 * m, ch };
+    adv   = { m, top + ch + gap, w - 2 * m, ch };
+}
+
+void init(TFT_eSPI& t) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
+
+static void drawCard(TFT_eSPI& t, const Card& c, const char* title,
+                     const char* sub, uint16_t accent, bool recommended,
+                     uint32_t now) {
+    t.fillRoundRect(c.x, c.y, c.w, c.h, 7, Theme::blend(Theme::BG, accent, 22));
+    uint16_t border = accent;
+    if (recommended && DonutTheme::animated()) {
+        int amt = 155 + (int)(70.0f * sinf((float)now * 0.006f));
+        if (amt < 0) amt = 0; if (amt > 256) amt = 256;
+        border = Theme::blend(Theme::BG, accent, (uint16_t)amt);
+    }
+    t.drawRoundRect(c.x, c.y, c.w, c.h, 7, border);
+    t.drawRoundRect(c.x + 1, c.y + 1, c.w - 2, c.h - 2, 6,
+                    Theme::blend(border, Theme::BG, 60));
+    const int cx = c.x + c.w / 2;
+    textCentered(t, cx, c.y + c.h / 2 - 14, title, Theme::WHITE, 1, 2);
+    textCentered(t, cx, c.y + c.h / 2 + 8, sub,
+                 Theme::blend(accent, Theme::BG, 70), 1, 1);
+    if (recommended) {
+        const char* tag = "RECOMMENDED";
+        const int tw = textW(t, tag) + 8;
+        t.fillRoundRect(c.x + c.w - tw - 6, c.y + 5, tw, 11, 3, accent);
+        textAt(t, c.x + c.w - tw - 2, c.y + 7, tag, Theme::BG);
+    }
+}
+
+void tick(TFT_eSPI& t, uint32_t now) {
+    const int w = t.width(), h = t.height();
+    t.fillRect(0, 0, w, h, Theme::BG);
+    int wmX, wmY, titleY, footY; Card basic, adv;
+    layout(w, h, wmX, wmY, titleY, basic, adv, footY);
+    DonutLogo::draw(t, DonutLogo::Img::WORDMARK, wmX, wmY);
+    textCentered(t, w / 2, titleY, "HOW DO YOU WANT TO START?", Theme::CYAN, 1, 1);
+    drawCard(t, basic, "BASIC", "Simple - just the essentials",
+             Theme::CYAN, true, now);
+    drawCard(t, adv, "ADVANCED", "Everything - all the settings",
+             Theme::PURPLE, false, now);
+    textCentered(t, w / 2, footY, "You can switch anytime in Settings",
+                 Theme::blend(Theme::CYAN, Theme::BG, 55), 1, 1);
+}
+
+Choice hit(int x, int y, int w, int h) {
+    int wmX, wmY, titleY, footY; Card basic, adv;
+    layout(w, h, wmX, wmY, titleY, basic, adv, footY);
+    auto in = [&](const Card& c) {
+        return x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h;
+    };
+    if (in(basic)) return Choice::BASIC;
+    if (in(adv))   return Choice::ADVANCED;
+    return Choice::NONE;
+}
+
+}  // namespace DonutModePick
+
+// ============================================================================
 // DETECTIONS: the log in time order, with dates, and HUNT
 // ============================================================================
 namespace DonutDetections {

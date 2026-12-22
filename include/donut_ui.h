@@ -76,6 +76,18 @@ void tick(TFT_eSPI& t, uint32_t now, bool capTouch);
 bool hitBack(int x, int y, int w, int h);
 }
 
+namespace DonutModePick {
+// First-boot chooser: BASIC (the five essentials, nothing confusing) or
+// ADVANCED (every setting). Shown once, before the home screen, to anyone who
+// has not yet chosen (Settings::modeChosen()). The choice can be changed later
+// from the MODE row at the top of Settings, so this is a soft default, not a
+// lock-in. BASIC is the recommended, pre-highlighted option.
+enum class Choice : uint8_t { NONE, BASIC, ADVANCED };
+void   init(TFT_eSPI& t);
+void   tick(TFT_eSPI& t, uint32_t now);
+Choice hit(int x, int y, int w, int h);
+}
+
 namespace DonutSetTime {
 // SET DATE & TIME: the board has no battery-backed clock chip, so time is
 // lost whenever power is removed. The owner can set it here by hand -- from

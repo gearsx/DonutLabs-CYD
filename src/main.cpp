@@ -5053,6 +5053,11 @@ static void enterDonutAbout(bool fromSettings) {
     transitionStart = millis();
     DonutAbout::init(*canvas);
 }
+static void enterDonutModePick() {
+    state = AppState::DONUT_MODE_PICK;
+    transitionStart = millis();
+    DonutModePick::init(*canvas);
+}
 #endif
 
 #if defined(DONUT_LABS)
@@ -11265,7 +11270,7 @@ void loop() {
     // A calibration just finished: the date and time next, once the boot
     // screens are out of the way.
     if (s_donutTimeWanted && state != AppState::BOOT && state != AppState::COLOR_CHECK &&
-        state != AppState::DONUT_SET_TIME) {
+        state != AppState::DONUT_MODE_PICK && state != AppState::DONUT_SET_TIME) {
         s_donutTimeWanted = false;
         Serial.println("[donut] calibration done: asking for the date and time");
         enterDonutSetTime(true, state == AppState::SETTINGS ? AppState::SETTINGS
@@ -11334,6 +11339,15 @@ void loop() {
 #endif
             bool leave = introOver || uiBootDone(bootStart, bootHold);
             if (leave) {
+#if defined(DONUT_LABS)
+                // The BASIC/ADVANCED pick is a first-run gate, shown once to
+                // anyone who has not chosen. A brand-new board reaches it via
+                // the colour-check walkthrough (handled at its DONE); a board
+                // upgrading into this build (colour check already behind it) is
+                // sent there straight from the intro.
+                if (!Settings::modeChosen() && Settings::colorChecked()) enterDonutModePick();
+                else
+#endif
                 // First-ever boot only -- goes straight into the normal
                 // onboarding overlay once this screen's own DONE button
                 // reaches enterClear(), same as it always did before
@@ -11389,6 +11403,22 @@ void loop() {
                 lastTouch = now;
                 if (s_donutAboutFromSettings) { s_settingsTrip = true; enterSettings(); }
                 else enterClear();
+            }
+            break;
+        }
+        case AppState::DONUT_MODE_PICK: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutModePick::tick(t, now); });
+            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
+                const DonutModePick::Choice ch =
+                    DonutModePick::hit(tp.x, tp.y, tft.width(), tft.height());
+                if (ch != DonutModePick::Choice::NONE) {
+                    lastTouch = now;
+                    Settings::setBasicMode(ch == DonutModePick::Choice::BASIC);
+                    Settings::setModeChosen(true);
+                    Serial.printf("[donut] first-boot mode pick: %s\n",
+                                  ch == DonutModePick::Choice::BASIC ? "BASIC" : "ADVANCED");
+                    enterClear();
+                }
             }
             break;
         }
@@ -14964,6 +14994,11 @@ void loop() {
                     lastTouch = now;
                     Settings::markColorChecked();
                     if (s_colorCheckFromSettings) enterSettings();
+#if defined(DONUT_LABS)
+                    // First boot flows straight from the colour check into the
+                    // BASIC/ADVANCED pick, before the home screen is ever seen.
+                    else if (!Settings::modeChosen()) enterDonutModePick();
+#endif
                     else                           enterClear();
                 }
             }
@@ -15141,6 +15176,9 @@ void loop() {
         // typed, or an alert that is still up.
         if (Security::enabled() && !Security::locked() &&
             state != AppState::BOOT && state != AppState::COLOR_CHECK && state != AppState::PIN_ENTRY &&
+#if defined(DONUT_LABS)
+            state != AppState::DONUT_MODE_PICK &&
+#endif
             state != AppState::ALERT && state != AppState::WATCH_ALERT) {
             const uint32_t lockMs = Security::autoLockIdleMs();
             if ((lockMs && idleMs >= lockMs) || (Security::autoLockOnSleep() && s_screenDimmed)) {
