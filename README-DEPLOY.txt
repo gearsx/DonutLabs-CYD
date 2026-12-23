@@ -12,8 +12,8 @@ FILES (upload ALL of them, together, in the same folder)
   manifest-st7789.json              flash map for ST7789 boards (default)
   manifest-ili9341.json             flash map for ILI9341 boards
   manifest.json                     legacy single-panel map (ST7789) — harmless
-  donutlabs-v1.7-st7789-full.bin    ST7789 full 4 MB image (flashed at 0x0)
-  donutlabs-v1.7-ili9341-full.bin   ILI9341 full 4 MB image (flashed at 0x0)
+  donutlabs-v1.8-st7789-full.bin    ST7789 full 4 MB image (flashed at 0x0)
+  donutlabs-v1.8-ili9341-full.bin   ILI9341 full 4 MB image (flashed at 0x0)
   donutlabs-demo.gif                the boot + HUNT radar demo clip
   donutlabs-logo.png                the logo shown on the page
   donut-mark.png                    the browser-tab icon (favicon)
@@ -47,8 +47,8 @@ NOTES
   * To update the firmware later, replace the .bin(s) with the new image(s)
     and update the version/filename/SHA in the manifest(s) and index.html.
 
-Firmware: Donut Labs v1.7  ·  ESP32-2432S028 (CYD)
+Firmware: Donut Labs v1.8  ·  ESP32-2432S028 (CYD)
 Full image · 4 MB · flash offset 0x0
 
-  ST7789   SHA-256  2225f4df44585fe0aa63e5ef05755b18da9b1b0c610574ff3140ef7e57393b68
-  ILI9341  SHA-256  e686c8b520b88e047bdd86ea344451cc52302d8b864497191df1d8e4a4d4a8f4
+  ST7789   SHA-256  cd49b823204183e6d0e40952f008bdc70d41d772d8220c7d81fc00a8e18533aa
+  ILI9341  SHA-256  63ced6eca02c643f519731d0e32e6f85efa819a7ab74f9f9e93537e908598106

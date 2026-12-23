@@ -169,20 +169,20 @@
 
   <!-- FLASH -->
   <section class="card flash">
-    <h2>Install Donut Labs <span class="ver">v1.7</span></h2>
+    <h2>Install Donut Labs <span class="ver">v1.8</span></h2>
     <p>Pick your display panel, connect the board by USB, then click to flash. No app or driver bundle to install.</p>
 
     <div class="panel-pick" role="group" aria-label="Display panel">
       <button class="seg active" type="button"
         data-manifest="manifest-st7789.json"
-        data-bin="donutlabs-v1.7-st7789-full.bin"
-        data-sha="a4e4bc7fc98ff54ef8fcd2820f1c61f94147cacd5ff46f7ed7568484c0deb6fb">
+        data-bin="donutlabs-v1.8-st7789-full.bin"
+        data-sha="cd49b823204183e6d0e40952f008bdc70d41d772d8220c7d81fc00a8e18533aa">
         ST7789<small>most CYD boards</small>
       </button>
       <button class="seg" type="button"
         data-manifest="manifest-ili9341.json"
-        data-bin="donutlabs-v1.7-ili9341-full.bin"
-        data-sha="dc27e077bc2a119998038c3543f006e2de6aabbe994dc2e1fcdce24cdbe525ca">
+        data-bin="donutlabs-v1.8-ili9341-full.bin"
+        data-sha="63ced6eca02c643f519731d0e32e6f85efa819a7ab74f9f9e93537e908598106">
         ILI9341<small>older / wrong colors</small>
       </button>
     </div>
@@ -216,7 +216,8 @@
       <li><b>Nothing leaves your computer.</b> The firmware is sent from this page to the board over
         the USB cable by your browser — there’s no cloud step and no account.</li>
       <li>After it finishes the board reboots on its own, plays the Donut Labs boot sequence, and on
-        first run asks you to <b>calibrate the touchscreen</b> and <b>set the date &amp; time</b>.</li>
+        first run asks you to <b>calibrate the touchscreen</b>, <b>choose Basic or Advanced mode</b>,
+        and <b>set the date &amp; time</b>.</li>
     </ul>
 
     <h3 class="sec" style="margin-top:22px">What you get</h3>
@@ -225,6 +226,7 @@
       <div class="tile"><h4>HUNT radar</h4><p>Pick a device and track it on a radar-style display — RSSI, estimated proximity, and a warmer/colder guide.</p></div>
       <div class="tile"><h4>Human sensing</h4><p>A presence / motion radar view that reacts to people and movement around the board.</p></div>
       <div class="tile"><h4>Appearance &amp; Themes</h4><p>One menu for themes, backgrounds, brightness and a custom accent — restyle the whole UI live.</p></div>
+      <div class="tile"><h4>Basic &amp; Advanced modes</h4><p>Start simple — just the main tools and five settings — or switch to Advanced for every option. Pick on first boot, change anytime.</p></div>
     </div>
   </section>
 
@@ -266,16 +268,16 @@
     <h3 class="sec">Manual install (fallback)</h3>
     <p class="sub" style="margin-top:0">If the in-browser flasher won’t connect, download the image for your panel and flash it with
       <a href="https://github.com/espressif/esptool" target="_blank" rel="noopener">esptool</a>:</p>
-    <a class="dl" id="dlLink" href="donutlabs-v1.7-st7789-full.bin" download>⬇ Download <span id="dlName">donutlabs-v1.7-st7789-full.bin</span> (full 4 MB image)</a>
-    <div class="mono" style="margin-top:12px">esptool --chip esp32 --port &lt;YOUR_PORT&gt; --baud 921600 write-flash 0x0 <span id="dlCmd">donutlabs-v1.7-st7789-full.bin</span></div>
+    <a class="dl" id="dlLink" href="donutlabs-v1.8-st7789-full.bin" download>⬇ Download <span id="dlName">donutlabs-v1.8-st7789-full.bin</span> (full 4 MB image)</a>
+    <div class="mono" style="margin-top:12px">esptool --chip esp32 --port &lt;YOUR_PORT&gt; --baud 921600 write-flash 0x0 <span id="dlCmd">donutlabs-v1.8-st7789-full.bin</span></div>
     <p class="sub">Replace <kbd>&lt;YOUR_PORT&gt;</kbd> with e.g. <kbd>COM5</kbd> (Windows) or <kbd>/dev/ttyUSB0</kbd> (Linux) /
       <kbd>/dev/cu.usbserial-*</kbd> (macOS). On esptool v3, the command is <kbd>write_flash</kbd> (underscore).</p>
   </section>
 
   <footer>
-    <div>firmware <span class="ver">v1.7</span> · ESP32 CYD · <span id="ftPanel">ST7789</span></div>
+    <div>firmware <span class="ver">v1.8</span> · ESP32 CYD · <span id="ftPanel">ST7789</span></div>
     <div>Full image · 4 MB · flash offset 0x0</div>
-    <div class="hash">SHA-256 <span id="ftHash">a4e4bc7fc98ff54ef8fcd2820f1c61f94147cacd5ff46f7ed7568484c0deb6fb</span></div>
+    <div class="hash">SHA-256 <span id="ftHash">cd49b823204183e6d0e40952f008bdc70d41d772d8220c7d81fc00a8e18533aa</span></div>
     <div style="margin-top:10px">
       <a href="https://github.com/gearsx/DonutLabs-CYD" target="_blank" rel="noopener">Source &amp; firmware on GitHub</a>
       · built on <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">SquachWatch‑CYD</a>
