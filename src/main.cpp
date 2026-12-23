@@ -11340,12 +11340,16 @@ void loop() {
             bool leave = introOver || uiBootDone(bootStart, bootHold);
             if (leave) {
 #if defined(DONUT_LABS)
-                // The BASIC/ADVANCED pick is a first-run gate, shown once to
-                // anyone who has not chosen. A brand-new board reaches it via
-                // the colour-check walkthrough (handled at its DONE); a board
-                // upgrading into this build (colour check already behind it) is
-                // sent there straight from the intro.
-                if (!Settings::modeChosen() && Settings::colorChecked()) enterDonutModePick();
+                // The BASIC/ADVANCED pick is shown at EVERY boot -- it is the
+                // only place the mode is chosen, so the board always starts by
+                // asking. A brand-new board reaches it through the colour-check
+                // walkthrough (handled at its DONE); every boot after that lands
+                // on it straight from the intro. A saved NEWSROOM flag is cleared
+                // here so the pick -> HOME path never boots into the show.
+                if (Settings::colorChecked()) {
+                    if (Settings::signalWanted()) Settings::signalActive(false);
+                    enterDonutModePick();
+                }
                 else
 #endif
                 // First-ever boot only -- goes straight into the normal
@@ -11413,10 +11417,14 @@ void loop() {
                     DonutModePick::hit(tp.x, tp.y, tft.width(), tft.height());
                 if (ch != DonutModePick::Choice::NONE) {
                     lastTouch = now;
-                    Settings::setBasicMode(ch == DonutModePick::Choice::BASIC);
+                    const bool basic = ch == DonutModePick::Choice::BASIC;
+                    Settings::setBasicMode(basic);
                     Settings::setModeChosen(true);
-                    Serial.printf("[donut] first-boot mode pick: %s\n",
-                                  ch == DonutModePick::Choice::BASIC ? "BASIC" : "ADVANCED");
+                    // BASIC has no terminal or desk, so a TERMINAL MODE left on
+                    // from an earlier ADVANCED session must be cleared here --
+                    // otherwise HOME would come up as the terminal desktop.
+                    if (basic && Settings::boringMode()) Settings::toggleBoringMode();
+                    Serial.printf("[donut] boot mode pick: %s\n", basic ? "BASIC" : "ADVANCED");
                     enterClear();
                 }
             }
@@ -11769,8 +11777,10 @@ void loop() {
                 static bool     s_dlLogArmed = false;
                 static uint32_t s_dlLogAt    = 0;
                 if (!Settings::boringMode() && !s_scanPickerOpen) {
-                    const ButtonId lb = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height())
-                                                 : ButtonId::NONE;
+                    const ButtonId lb = !tp.valid ? ButtonId::NONE
+                                      : Settings::basicMode()
+                                          ? Theme::hitTestButtonBarBasic(tp.x, tp.y, tft.width(), tft.height())
+                                          : Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height());
                     if (tp.valid && lb == ButtonId::LOG) {
                         if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) { s_dlLogArmed = true; s_dlLogAt = now; }
                         if (s_dlLogArmed) break;            // held: the calibration hold is timing it
@@ -11821,7 +11831,19 @@ void loop() {
             }
 #endif
             bool boring = Settings::boringMode();
-            ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height()) : ButtonId::NONE;
+            // BASIC's home bar is the two-slot [ SCAN ][ LOG ] (no MODE), so it
+            // hit-tests against that split. The scan picker and TERMINAL both
+            // own all three slots, and neither exists in BASIC's normal home.
+            // DONUT LABS only -- every other board keeps the three-slot bar.
+#if defined(DONUT_LABS)
+            const bool basicHomeBar = Settings::basicMode() && !boring && !s_scanPickerOpen;
+#else
+            const bool basicHomeBar = false;
+#endif
+            ButtonId barBtn = !tp.valid ? ButtonId::NONE
+                            : basicHomeBar
+                                ? Theme::hitTestButtonBarBasic(tp.x, tp.y, tft.width(), tft.height())
+                                : Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height());
 
             // Left/right 10% slivers of the screen (excluding the button
             // bar row itself, so its own leftmost/rightmost buttons still
@@ -14997,9 +15019,11 @@ void loop() {
 #if defined(DONUT_LABS)
                     // First boot flows straight from the colour check into the
                     // BASIC/ADVANCED pick, before the home screen is ever seen.
-                    else if (!Settings::modeChosen()) enterDonutModePick();
-#endif
+                    // (Every later boot reaches the pick from the intro instead.)
+                    else enterDonutModePick();
+#else
                     else                           enterClear();
+#endif
                 }
             }
             break;

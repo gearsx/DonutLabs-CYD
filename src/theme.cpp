@@ -1057,6 +1057,33 @@ ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH) {
     return ButtonId::NONE;
 }
 
+// --- BASIC home bar: two equal buttons, [ SCAN ] and [ LOG ], no MODE. ---
+// Same bar height and baseline as the three-slot bar so the chrome lines up;
+// only the slot split differs. Kept beside its hit-test below so a tap always
+// lands where the label is drawn.
+static void basicBarSlots(int screenW, int screenH, ButtonBarGeom& g,
+                          int& x0, int& x1, int& bw) {
+    g = computeButtonBar(screenW, screenH);
+    const int margin = 8, gap = 8;
+    bw = (screenW - 2 * margin - gap) / 2;
+    x0 = margin;
+    x1 = margin + bw + gap;
+}
+void drawButtonBarBasic(TFT_eSPI& t, ButtonId highlighted) {
+    ButtonBarGeom g; int x0, x1, bw;
+    basicBarSlots(t.width(), t.height(), g, x0, x1, bw);
+    drawButton(t, x0, g.y, bw, g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
+    drawButton(t, x1, g.y, bw, g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
+}
+ButtonId hitTestButtonBarBasic(int x, int y, int screenW, int screenH) {
+    ButtonBarGeom g; int x0, x1, bw;
+    basicBarSlots(screenW, screenH, g, x0, x1, bw);
+    if (y < g.y || y > g.y + g.h) return ButtonId::NONE;
+    if (x >= x0 && x <= x0 + bw) return ButtonId::SCAN;
+    if (x >= x1 && x <= x1 + bw) return ButtonId::LOG;
+    return ButtonId::NONE;
+}
+
 void drawScanline(TFT_eSPI& t, int y, uint16_t color) {
     t.drawFastHLine(0, y, t.width(), color);
 }

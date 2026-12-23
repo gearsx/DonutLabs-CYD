@@ -5049,8 +5049,14 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         const Theme::ButtonBarGeom dbar = Theme::computeButtonBar(w, h);
         DonutHome::draw(t, now, eng, dbar.y, advance, s_hitsThisBoot);
         Theme::drawTitleBar(t, "");
-        Theme::drawButtonBar(t, ButtonId::NONE,
-                             scanMenu ? Theme::ButtonBarMode::SCAN_PICKER : Theme::ButtonBarMode::MAIN);
+        // BASIC drops the MODE button (no desk / terminal), so its home bar is
+        // the two-slot [ SCAN ][ LOG ]. The scan picker still owns all three
+        // slots while it is open, in either mode.
+        if (!scanMenu && Settings::basicMode())
+            Theme::drawButtonBarBasic(t, ButtonId::NONE);
+        else
+            Theme::drawButtonBar(t, ButtonId::NONE,
+                                 scanMenu ? Theme::ButtonBarMode::SCAN_PICKER : Theme::ButtonBarMode::MAIN);
         return;
     }
 #endif

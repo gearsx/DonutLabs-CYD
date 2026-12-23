@@ -650,9 +650,9 @@ static uint8_t buildDisplayList(DisplayItem* out) {
     if (s_page == SettingsPage::MAIN && Settings::basicMode()) {
         src = BASIC_ROWS; srcN = BASIC_ROWS_N; basicFlat = true;
     }
-    // The MODE toggle is pinned to the very top of MAIN in both modes, so the
-    // way from BASIC to ADVANCED (and back) is always the first thing seen.
-    if (s_page == SettingsPage::MAIN) rows[n++] = SettingsRow::SIMPLE_MODE;
+    // BASIC and ADVANCED are no longer switched from inside Settings: the choice
+    // is made on the pick screen shown at every boot, and nothing in the app
+    // changes it. That keeps BASIC from ever slipping into ADVANCED mid-session.
 #endif
     // The tracking rows come first on the main page, and only when a target is
     // actually set -- the whole point is that a watch stops being invisible.
@@ -706,9 +706,8 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // SQUACHY header whenever APPEARANCE happened to come first in it.
         bool headerless = s_appearance && rows[i] == SettingsRow::BACK;
 #if defined(DONUT_LABS)
-        // Basic's five essentials are a flat list; and the MODE toggle pinned
-        // at the top of ADVANCED carries no heading of its own.
-        if (basicFlat || rows[i] == SettingsRow::SIMPLE_MODE) headerless = true;
+        // Basic's five essentials are a flat list with no group headings.
+        if (basicFlat) headerless = true;
 #endif
         if (!headerless && (!haveLastGroup || g != lastGroup)) {
             out[count].isHeader = true;

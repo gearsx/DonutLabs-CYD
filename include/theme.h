@@ -470,6 +470,12 @@ namespace Theme {
     void setLogClearArmed(bool armed);
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
 
+    // DONUT LABS BASIC mode home bar: just [ SCAN ] and [ LOG ], each half the
+    // width, with no MODE slot -- BASIC has no desk or terminal to switch to.
+    // Draw and hit-test travel together so the two halves line up exactly.
+    void drawButtonBarBasic(TFT_eSPI& t, ButtonId highlighted);
+    ButtonId hitTestButtonBarBasic(int x, int y, int screenW, int screenH);
+
     // 1-pixel horizontal scanline (used on the boot screen).
     void drawScanline(TFT_eSPI& t, int y, uint16_t color = VAPOR_PURPLE);
 

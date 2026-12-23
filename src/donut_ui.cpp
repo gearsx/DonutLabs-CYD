@@ -769,8 +769,9 @@ static void layout(int w, int h, int& wmX, int& wmY, int& titleY,
 void init(TFT_eSPI& t) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
 
 static void drawCard(TFT_eSPI& t, const Card& c, const char* title,
-                     const char* sub, uint16_t accent, bool recommended,
+                     const char* sub, uint16_t accent, const char* tag,
                      uint32_t now) {
+    const bool recommended = tag != nullptr;
     t.fillRoundRect(c.x, c.y, c.w, c.h, 7, Theme::blend(Theme::BG, accent, 22));
     uint16_t border = accent;
     if (recommended && DonutTheme::animated()) {
@@ -786,7 +787,6 @@ static void drawCard(TFT_eSPI& t, const Card& c, const char* title,
     textCentered(t, cx, c.y + c.h / 2 + 8, sub,
                  Theme::blend(accent, Theme::BG, 70), 1, 1);
     if (recommended) {
-        const char* tag = "RECOMMENDED";
         const int tw = textW(t, tag) + 8;
         t.fillRoundRect(c.x + c.w - tw - 6, c.y + 5, tw, 11, 3, accent);
         textAt(t, c.x + c.w - tw - 2, c.y + 7, tag, Theme::BG);
@@ -800,11 +800,17 @@ void tick(TFT_eSPI& t, uint32_t now) {
     layout(w, h, wmX, wmY, titleY, basic, adv, footY);
     DonutLogo::draw(t, DonutLogo::Img::WORDMARK, wmX, wmY);
     textCentered(t, w / 2, titleY, "HOW DO YOU WANT TO START?", Theme::CYAN, 1, 1);
+    // The mode is chosen here at every boot, so the highlight follows the last
+    // choice once one has been made; a brand-new board recommends BASIC.
+    const bool chosen = Settings::modeChosen();
+    const bool lastBasic = Settings::basicMode();
+    const char* basicTag = !chosen ? "RECOMMENDED" : (lastBasic ? "LAST USED" : nullptr);
+    const char* advTag   = (chosen && !lastBasic) ? "LAST USED" : nullptr;
     drawCard(t, basic, "BASIC", "Simple - just the essentials",
-             Theme::CYAN, true, now);
+             Theme::CYAN, basicTag, now);
     drawCard(t, adv, "ADVANCED", "Everything - all the settings",
-             Theme::PURPLE, false, now);
-    textCentered(t, w / 2, footY, "You can switch anytime in Settings",
+             Theme::PURPLE, advTag, now);
+    textCentered(t, w / 2, footY, "You pick a mode every time you power on",
                  Theme::blend(Theme::CYAN, Theme::BG, 55), 1, 1);
 }
 
