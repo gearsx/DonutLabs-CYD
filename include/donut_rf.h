@@ -22,8 +22,4 @@ void tick(TFT_eSPI &t, uint32_t now);
 // asked to leave the RF section entirely (back out to the home screen).
 bool handleTouch(int x, int y, int w, int h, uint32_t now);
 
-// Record the last raw tap so it can be shown on-screen -- a camera-free way to
-// see where touches actually land versus where the buttons are drawn.
-void noteTap(int x, int y);
-
 } // namespace DonutRf

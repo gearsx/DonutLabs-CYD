@@ -72,4 +72,22 @@ int readSniff(uint8_t *buf, int maxPkts);
 // Stop the radio (CE low, powered down) and release the shared bus.
 void stopRadio();
 
+// ---- MouseJack scan + inject (nRF24) ------------------------------------
+// MouseJack (Bastille CVE-2016-*) finds and, for authorized testing, injects
+// HID keystrokes into vulnerable Nordic-based wireless keyboards & mice.
+
+// Promiscuous RX tuned for MouseJack: 2-byte address width, six "noise"
+// reading pipes, CRC off, 2 Mbps, 32-byte payloads. Start listening on `ch`.
+// Drain with readSniff() and retune with sniffSetChannel(), same as the
+// sniffer. Returns false if the chip is not present.
+bool beginMouseScan(int ch);
+
+// Switch to transmit toward a 5-byte ESB address on channel `ch`: PRIM_TX,
+// auto-ack off, 2 Mbps, max PA, 5-byte address width, no retransmit.
+void beginMouseTx(const uint8_t addr[5], int ch);
+
+// Transmit one payload `repeats` times as a no-ack (multicast) ESB frame.
+// Call only after beginMouseTx(). Pulses CE per frame; blocks ~1ms total.
+void mouseTx(const uint8_t *buf, uint8_t len, int repeats);
+
 } // namespace RfHat
