@@ -144,26 +144,31 @@ bool begin() {
     configBus();
     pinMode(s_cs, OUTPUT);
     cs(true);
-    // Wake up: hold CS low briefly.
-    cs(false);
-    delay(2);
-    cs(true);
-    delay(2);
+    delay(5);
 
-    uint8_t resp[16];
+    s_present = false;
+    uint8_t resp[20];
     int n = 0;
-    // GetFirmwareVersion (0x02)
-    bool ok = sendAndReceive(0x02, nullptr, 0, resp, sizeof(resp), &n, 60);
-    // Response: D5 03 IC Ver Rev Support
-    if (ok && n >= 6 && resp[0] == 0xD5 && resp[1] == 0x03) {
-        s_fw = ((uint32_t)resp[2] << 24) | ((uint32_t)resp[3] << 16) | ((uint32_t)resp[4] << 8) |
-               resp[5];
-        s_present = true;
-        // SAMConfiguration: normal mode, no timeout, no IRQ.
-        uint8_t sam[3] = {0x01, 0x14, 0x01};
-        sendAndReceive(0x14, sam, 3, resp, sizeof(resp), &n, 60);
-    } else {
-        s_present = false;
+
+    // Adafruit SPI wake sequence (datasheet p.209): from LowVbat the PN532 only
+    // wakes if CS is held low ~2ms and SAMConfiguration is sent as the FIRST
+    // command. GetFirmwareVersion before that is ignored (why it read as absent).
+    // Retry a few times -- the first wake after cold boot is often dropped.
+    for (int attempt = 0; attempt < 3 && !s_present; attempt++) {
+        cs(false);
+        delay(2); // hold CS low to wake; keep it low into the first command
+        uint8_t sam[3] = {0x01, 0x14, 0x01}; // normal mode, no timeout, no IRQ
+        sendAndReceive(0x14, sam, 3, resp, sizeof(resp), &n, 100);
+        // Now ask who you are: GetFirmwareVersion (0x02) -> D5 03 IC Ver Rev Supp
+        bool ok = sendAndReceive(0x02, nullptr, 0, resp, sizeof(resp), &n, 100);
+        if (ok && n >= 6 && resp[0] == 0xD5 && resp[1] == 0x03) {
+            s_fw = ((uint32_t)resp[2] << 24) | ((uint32_t)resp[3] << 16) |
+                   ((uint32_t)resp[4] << 8) | resp[5];
+            s_present = true;
+        } else {
+            cs(true);
+            delay(10);
+        }
     }
     releaseBus();
     return s_present;
