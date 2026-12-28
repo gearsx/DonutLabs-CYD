@@ -27,7 +27,15 @@ static const uint8_t REG_EN_AA = 0x01;
 static const uint8_t REG_EN_RXADDR = 0x02;
 static const uint8_t REG_RF_CH = 0x05;
 static const uint8_t REG_RF_SETUP = 0x06;
+static const uint8_t REG_STATUS = 0x07;
 static const uint8_t REG_RPD = 0x09; // received power detector (+ models)
+static const uint8_t REG_RX_ADDR_P0 = 0x0A;
+static const uint8_t REG_RX_PW_P0 = 0x11;
+static const uint8_t REG_SETUP_AW = 0x03;
+static const uint8_t REG_FIFO_STATUS = 0x17;
+// Commands.
+static const uint8_t R_RX_PAYLOAD = 0x61;
+static const uint8_t FLUSH_RX = 0xE2;
 
 void setPins(int ce, int csn) {
     s_ce = ce;
@@ -64,6 +72,23 @@ static void writeReg(uint8_t reg, uint8_t val) {
     csn(false);
     xfer(W_REGISTER | (reg & 0x1F));
     xfer(val);
+    csn(true);
+}
+static void writeRegN(uint8_t reg, const uint8_t *data, uint8_t n) {
+    csn(false);
+    xfer(W_REGISTER | (reg & 0x1F));
+    for (uint8_t i = 0; i < n; i++) xfer(data[i]);
+    csn(true);
+}
+static void cmd(uint8_t c) {
+    csn(false);
+    xfer(c);
+    csn(true);
+}
+static void readPayloadN(uint8_t *buf, uint8_t n) {
+    csn(false);
+    xfer(R_RX_PAYLOAD);
+    for (uint8_t i = 0; i < n; i++) buf[i] = xfer(0xFF);
     csn(true);
 }
 
@@ -136,6 +161,61 @@ void scanSpectrum(uint8_t out[126], uint8_t samplesPerChan) {
         return;
     }
     for (int ch = 0; ch < 126; ch++) out[ch] = sampleChannel(ch, samplesPerChan);
+}
+
+// ---- promiscuous sniffing ----------------------------------------------
+bool beginSniff(int ch) {
+    if (!s_present) return false;
+    configBus();
+    ce(false);
+    writeReg(REG_CONFIG, 0x00);  // power down, CRC off while we reconfigure
+    writeReg(REG_EN_AA, 0x00);   // no auto-ack
+    writeReg(REG_SETUP_AW, 0x00); // 2-byte "illegal" address width (promisc trick)
+    writeReg(REG_RF_SETUP, 0x0E); // 2 Mbps, 0 dBm
+    uint8_t match[2] = {0x55, 0x55}; // preamble-like match word
+    writeRegN(REG_RX_ADDR_P0, match, 2);
+    writeReg(REG_EN_RXADDR, 0x01); // pipe 0 only
+    writeReg(REG_RX_PW_P0, 32);    // fixed 32-byte payload
+    writeReg(REG_RF_CH, (uint8_t)(ch & 0x7F));
+    writeReg(REG_STATUS, 0x70);    // clear RX_DR | TX_DS | MAX_RT
+    cmd(FLUSH_RX);
+    writeReg(REG_CONFIG, 0x03);    // PWR_UP | PRIM_RX, EN_CRC=0 (CRC off)
+    delayMicroseconds(150);
+    ce(true);     // start listening
+    releaseBus(); // let go of the clock/data lines; CE stays high
+    return true;
+}
+
+void sniffSetChannel(int ch) {
+    if (!s_present) return;
+    configBus();
+    ce(false);
+    writeReg(REG_RF_CH, (uint8_t)(ch & 0x7F));
+    cmd(FLUSH_RX);
+    writeReg(REG_STATUS, 0x70);
+    ce(true);
+    releaseBus();
+}
+
+int readSniff(uint8_t *buf, int maxPkts) {
+    if (!s_present || !buf || maxPkts <= 0) return 0;
+    configBus();
+    int n = 0;
+    while (n < maxPkts) {
+        if (readReg(REG_FIFO_STATUS) & 0x01) break; // RX_EMPTY
+        readPayloadN(buf + n * 32, 32);
+        writeReg(REG_STATUS, 0x40); // clear RX_DR
+        n++;
+    }
+    releaseBus();
+    return n;
+}
+
+void stopRadio() {
+    configBus();
+    ce(false);
+    writeReg(REG_CONFIG, 0x00); // power down
+    releaseBus();
 }
 
 } // namespace RfHat

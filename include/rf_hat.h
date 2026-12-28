@@ -50,4 +50,26 @@ uint8_t sampleChannel(int ch, uint8_t samples = 40);
 // Channel -> MHz helper (2400 + ch).
 static inline int channelMHz(int ch) { return 2400 + ch; }
 
+// ---- Promiscuous sniffing (receive-only) --------------------------------
+// Classic address-less promiscuous mode (Goodspeed/MouseJack technique): a
+// 2-byte "illegal" address width with a 0x55 match word and CRC off, so the
+// radio reports essentially any on-air ESB packet whose bits line up with the
+// preamble. Used to see live 2.4 GHz traffic and, with validation, to find
+// Nordic/Logitech wireless keyboards & mice. Receive only -- transmits nothing.
+
+// Put the radio into promiscuous RX on channel `ch` and start listening.
+// Returns false if the chip is not present. CE is left high (listening).
+bool beginSniff(int ch);
+
+// Re-tune the listening radio to another channel (for channel hopping).
+void sniffSetChannel(int ch);
+
+// Drain the RX FIFO. Copies up to `maxPkts` captured frames into `buf`
+// (32 bytes per frame, frame i at buf + i*32) and returns how many were read.
+// Call once per UI frame; between calls the bus is released so touch survives.
+int readSniff(uint8_t *buf, int maxPkts);
+
+// Stop the radio (CE low, powered down) and release the shared bus.
+void stopRadio();
+
 } // namespace RfHat

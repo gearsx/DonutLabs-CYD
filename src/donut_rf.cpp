@@ -10,13 +10,67 @@
 
 namespace DonutRf {
 
-enum class Screen : uint8_t { MENU, SPECTRUM, PINS };
+enum class Screen : uint8_t { MENU, SPECTRUM, SNIFFER, PINS };
 static Screen s_screen = Screen::MENU;
 
 // Per-channel sample depth for the sweep; bars scale against this.
 static const uint8_t SPEC_SAMPLES = 40;
 static uint8_t s_spec[126];
 static int s_scanPos = 0;
+
+// ---- sniffer state ------------------------------------------------------
+struct Addr {
+    uint8_t b[5];
+    uint16_t hits;
+};
+static Addr s_addrs[8];
+static int s_addrN = 0;
+static uint32_t s_pktTotal = 0;
+static uint32_t s_pktWindow = 0; // packets since last rate tick
+static uint32_t s_rateMs = 0;
+static int s_pps = 0;
+static uint8_t s_lastPkt[32];
+// Channels to hop while sniffing -- spread across the 2.4 GHz band.
+static const uint8_t HOP[] = {2, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80};
+static const int HOP_N = sizeof(HOP) / sizeof(HOP[0]);
+static int s_hopIdx = 0;
+static int s_sniffCh = 2;
+static uint32_t s_hopMs = 0;
+
+// Record a candidate address (first 5 bytes of a captured frame). Repeated
+// addresses bubble up; noise (seen once) is evicted first when the table fills.
+static void addObserve(const uint8_t *p) {
+    for (int i = 0; i < s_addrN; i++) {
+        bool same = true;
+        for (int k = 0; k < 5; k++)
+            if (s_addrs[i].b[k] != p[k]) { same = false; break; }
+        if (same) {
+            if (s_addrs[i].hits < 0xFFFF) s_addrs[i].hits++;
+            return;
+        }
+    }
+    int slot = s_addrN;
+    if (s_addrN < (int)(sizeof(s_addrs) / sizeof(s_addrs[0]))) {
+        s_addrN++;
+    } else {
+        // evict the lowest-hit entry (most likely noise)
+        slot = 0;
+        for (int i = 1; i < s_addrN; i++)
+            if (s_addrs[i].hits < s_addrs[slot].hits) slot = i;
+    }
+    for (int k = 0; k < 5; k++) s_addrs[slot].b[k] = p[k];
+    s_addrs[slot].hits = 1;
+}
+static void snifferReset() {
+    s_addrN = 0;
+    s_pktTotal = 0;
+    s_pktWindow = 0;
+    s_pps = 0;
+    s_hopIdx = 0;
+    s_sniffCh = HOP[0];
+    memset(s_lastPkt, 0, sizeof(s_lastPkt));
+    s_rateMs = s_hopMs = millis();
+}
 
 // Candidate GPIOs offered on the pin-config screen -- pins the NM-RF-HAT can
 // plausibly land CE/CSN on for the CYD. The user cycles to whatever actually
@@ -78,10 +132,12 @@ static inline bool in(const R &r, int x, int y) {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
-static void menuRects(int w, int, R &spec, R &pins, R &back) {
-    const int m = 12, bh = 42, gap = 12;
-    int y = 86;
+static void menuRects(int w, int, R &spec, R &sniff, R &pins, R &back) {
+    const int m = 12, bh = 36, gap = 9;
+    int y = 72;
     spec = {m, y, w - 2 * m, bh};
+    y += bh + gap;
+    sniff = {m, y, w - 2 * m, bh};
     y += bh + gap;
     pins = {m, y, w - 2 * m, bh};
     y += bh + gap;
@@ -144,9 +200,10 @@ static void drawMenu(TFT_eSPI &t, int w, int h) {
     t.fillRect(0, 0, w, h, Theme::BG);
     header(t, w, "RF HAT  //  DONUT ATTACK");
     statusLine(t, w, 52);
-    R spec, pins, back;
-    menuRects(w, h, spec, pins, back);
+    R spec, sniff, pins, back;
+    menuRects(w, h, spec, sniff, pins, back);
     button(t, spec, "2.4 GHz SPECTRUM", Theme::CYAN, false);
+    button(t, sniff, "SNIFFER", Theme::AMBER, false);
     button(t, pins, "nRF24 PINS", Theme::PURPLE, false);
     button(t, back, "BACK", Theme::PINK, false);
 }
@@ -189,6 +246,70 @@ static void drawSpectrum(TFT_eSPI &t, int w, int h) {
 
     R back;
     spectrumBackRect(w, h, back);
+    button(t, back, "BACK", Theme::PINK, false);
+}
+
+static void drawSniffer(TFT_eSPI &t, int w, int h) {
+    t.fillRect(0, 0, w, h, Theme::BG);
+    t.setTextDatum(TL_DATUM);
+    t.setTextSize(1);
+    t.setTextColor(Theme::AMBER, Theme::BG);
+    t.drawString("SNIFFER  2.4 GHz", 8, 6);
+    statusLine(t, w, 24);
+
+    if (!RfHat::present()) {
+        t.setTextDatum(MC_DATUM);
+        t.setTextColor(Theme::AMBER, Theme::BG);
+        t.drawString("No nRF24. DETECT it in nRF24 PINS first.", w / 2, h / 2);
+    } else {
+        char b[52];
+        t.setTextDatum(TL_DATUM);
+        t.setTextColor(Theme::WHITE, Theme::BG);
+        snprintf(b, sizeof b, "CH %d  %d MHz   %d pkt/s", s_sniffCh, 2400 + s_sniffCh, s_pps);
+        t.drawString(b, 8, 44);
+        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 170), Theme::BG);
+        snprintf(b, sizeof b, "total %lu   addrs %d", (unsigned long)s_pktTotal, s_addrN);
+        t.drawString(b, 8, 58);
+
+        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 150), Theme::BG);
+        t.drawString("TOP ADDRESSES", 8, 78);
+        // order by hits, descending
+        int order[8];
+        for (int i = 0; i < s_addrN; i++) order[i] = i;
+        for (int i = 0; i < s_addrN; i++)
+            for (int j = i + 1; j < s_addrN; j++)
+                if (s_addrs[order[j]].hits > s_addrs[order[i]].hits) {
+                    int tmp = order[i];
+                    order[i] = order[j];
+                    order[j] = tmp;
+                }
+        int yy = 92;
+        int shown = s_addrN < 6 ? s_addrN : 6;
+        for (int i = 0; i < shown; i++) {
+            Addr &a = s_addrs[order[i]];
+            snprintf(b, sizeof b, "%02X:%02X:%02X:%02X:%02X  x%u", a.b[0], a.b[1], a.b[2], a.b[3], a.b[4], a.hits);
+            t.setTextColor(a.hits > 1 ? Theme::GREEN : Theme::blend(Theme::BG, Theme::WHITE, 130), Theme::BG);
+            t.drawString(b, 8, yy);
+            yy += 13;
+        }
+        if (s_addrN == 0) {
+            t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 120), Theme::BG);
+            t.drawString("(listening...)", 8, yy);
+        }
+        // last raw payload (first 10 bytes)
+        int ly = h - 54;
+        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 150), Theme::BG);
+        t.drawString("LAST", 8, ly);
+        char hx[40];
+        int p = 0;
+        for (int i = 0; i < 10 && p < (int)sizeof(hx) - 3; i++)
+            p += snprintf(hx + p, sizeof(hx) - p, "%02X ", s_lastPkt[i]);
+        t.setTextColor(Theme::CYAN, Theme::BG);
+        t.drawString(hx, 44, ly);
+    }
+
+    R back;
+    spectrumBackRect(w, h, back); // same bottom-right BACK placement
     button(t, back, "BACK", Theme::PINK, false);
 }
 
@@ -251,6 +372,31 @@ void tick(TFT_eSPI &t, uint32_t) {
         }
         drawSpectrum(t, w, h);
         break;
+    case Screen::SNIFFER:
+        if (RfHat::present()) {
+            uint8_t buf[8 * 32];
+            int n = RfHat::readSniff(buf, 8);
+            for (int i = 0; i < n; i++) {
+                s_pktTotal++;
+                s_pktWindow++;
+                memcpy(s_lastPkt, buf + i * 32, 32);
+                addObserve(buf + i * 32);
+            }
+            uint32_t m = millis();
+            if (m - s_rateMs >= 1000) {
+                s_pps = (int)s_pktWindow;
+                s_pktWindow = 0;
+                s_rateMs = m;
+            }
+            if (m - s_hopMs >= 120) { // dwell ~120ms per channel
+                s_hopIdx = (s_hopIdx + 1) % HOP_N;
+                s_sniffCh = HOP[s_hopIdx];
+                RfHat::sniffSetChannel(s_sniffCh);
+                s_hopMs = m;
+            }
+        }
+        drawSniffer(t, w, h);
+        break;
     case Screen::PINS:
         drawPins(t, w, h);
         break;
@@ -282,11 +428,16 @@ static int cycleCand(int cur, int dir) {
 bool handleTouch(int x, int y, int w, int h, uint32_t) {
     switch (s_screen) {
     case Screen::MENU: {
-        R spec, pins, back;
-        menuRects(w, h, spec, pins, back);
+        R spec, sniff, pins, back;
+        menuRects(w, h, spec, sniff, pins, back);
         if (in(spec, x, y)) {
+            RfHat::begin(); // restore RX config (sniffer may have changed it)
             s_scanPos = 0;
             s_screen = Screen::SPECTRUM;
+        } else if (in(sniff, x, y)) {
+            snifferReset();
+            RfHat::beginSniff(s_sniffCh); // no-op-safe if not present
+            s_screen = Screen::SNIFFER;
         } else if (in(pins, x, y)) {
             s_screen = Screen::PINS;
         } else if (in(back, x, y)) {
@@ -298,6 +449,15 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
         R back;
         spectrumBackRect(w, h, back);
         if (in(back, x, y)) s_screen = Screen::MENU;
+        return false;
+    }
+    case Screen::SNIFFER: {
+        R back;
+        spectrumBackRect(w, h, back);
+        if (in(back, x, y)) {
+            RfHat::stopRadio(); // power down, release bus
+            s_screen = Screen::MENU;
+        }
         return false;
     }
     case Screen::PINS: {
