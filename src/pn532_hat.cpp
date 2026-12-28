@@ -38,6 +38,11 @@ const char *diag() { return s_diag; }
 
 static void wireBegin() {
     if (!s_wireUp) {
+        // GPIO27 (SDA here) is bound to a LEDC backlight channel at boot. The
+        // I2C peripheral cannot own the pad while LEDC drives it, which hangs the
+        // bus -- so detach any LEDC channel from both pins first.
+        ledcDetachPin(s_sda);
+        ledcDetachPin(s_scl);
         Wire1.begin(s_sda, s_scl, 100000);
         Wire1.setTimeOut(20);
         s_wireUp = true;

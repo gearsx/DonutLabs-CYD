@@ -57,7 +57,7 @@ bool        animated();
 
 namespace DonutHome {
 // DETECTED is the first metric card: it opens the DETECTIONS list.
-enum class Tile : uint8_t { NONE = 0, SETTINGS, THEME, SYSTEM, ABOUT, SENSING, DETECTED };
+enum class Tile : uint8_t { NONE = 0, SETTINGS, THEME, SYSTEM, ABOUT, SENSING, DETECTED, TOOLKIT };
 // The dashboard, drawn where the mascot scene used to be: everything above
 // the button bar at barY. The title-bar icons and the button bar are drawn
 // by the caller afterwards, exactly as on the stock screen, so their taps

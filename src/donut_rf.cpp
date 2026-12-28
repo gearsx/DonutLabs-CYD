@@ -814,7 +814,8 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
             s_screen = Screen::C_MENU;
         } else if (in(c, x, y)) {
             Pn532::setPins(Pn532::DEFAULT_SDA, Pn532::DEFAULT_SCL);
-            Pn532::begin();
+            // Do NOT probe on entry -- an I2C stall would freeze the menu. The
+            // user taps DETECT to probe (which releases the bus afterwards).
             s_screen = Screen::P_MENU;
         } else if (in(d, x, y)) {
             IrHat::setPins(IrHat::DEFAULT_TX, IrHat::DEFAULT_RX);

@@ -423,6 +423,9 @@ struct Layout {
     Rect  status;
     Rect  metric[3];
     Rect  tile[5];
+#if defined(DONUT_ATTACK)
+    Rect  toolkit;  // full-width NM-RF-HAT launcher, between metrics and tiles
+#endif
 };
 
 Layout layout(int w, int h, int barY) {
@@ -439,6 +442,12 @@ Layout layout(int w, int h, int barY) {
     for (int i = 0; i < 3; i++)
         L.metric[i] = { (int16_t)(m + i * (mw + gap)), (int16_t)y, (int16_t)mw, (int16_t)metricH };
     y += metricH + gap;
+#if defined(DONUT_ATTACK)
+    // A full-width Tool Kit launcher bar, right under the metric row.
+    const int tkH = 26;
+    L.toolkit = { (int16_t)m, (int16_t)y, (int16_t)(w - 2 * m), (int16_t)tkH };
+    y += tkH + gap;
+#endif
     const int bottom = barY - gap;
     // BASIC consolidates the hub to the three main tools (SETTINGS, THEMES,
     // SENSING); ADVANCED keeps all five. The technical tiles (SYSTEM, ABOUT)
@@ -507,6 +516,9 @@ Tile hit(int x, int y, int w, int h, int barY) {
     for (int i = 0; i < L.nTiles; i++)
         if (inRect(L.tile[i], x, y)) return order[i];
     if (inRect(L.metric[0], x, y)) return Tile::DETECTED;
+#if defined(DONUT_ATTACK)
+    if (inRect(L.toolkit, x, y)) return Tile::TOOLKIT;
+#endif
     return Tile::NONE;
 }
 
@@ -633,6 +645,20 @@ void draw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int barY, bool 
             textAt(t, r.x + 5, r.y + 19, "LIST >", Theme::VAPOR_YELLOW);
         }
     }
+
+#if defined(DONUT_ATTACK)
+    // ---- Tool Kit launcher bar --------------------------------------------
+    {
+        const Rect& r = L.toolkit;
+        const bool hot = s_pressTile == Tile::TOOLKIT && now - s_pressAt < 180;
+        panel(t, r.x, r.y, r.w, r.h, nullptr, now);
+        if (hot) t.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, Theme::blend(Theme::PURPLE, Theme::TASKBAR, 120));
+        t.drawRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, Theme::CYAN);
+        textAt(t, r.x + 8, r.y + (r.h - 8) / 2, "TOOL KIT", Theme::CYAN, 1, 1);
+        const char* sub = "RF / NFC / IR  >";
+        textAt(t, r.x + r.w - 8 - textW(t, sub), r.y + (r.h - 8) / 2, sub, Theme::VAPOR_YELLOW);
+    }
+#endif
 
     // ---- navigation tiles --------------------------------------------------
     static const char* const labelsAdv[5]   = { "SETTINGS", "THEMES", "SENSING", "SYSTEM", "ABOUT" };
