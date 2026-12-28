@@ -2344,6 +2344,15 @@ bool uiClearWatchPillHit(int x, int y) {
            x >= s_wpX && x < s_wpX + s_wpW && y >= s_wpY && y < s_wpY + s_wpH;
 }
 
+#if defined(DONUT_ATTACK)
+// The Tool Kit launcher tile on the dashboard (set each frame while drawing).
+static int  s_tkX = 0, s_tkY = 0, s_tkW = 0, s_tkH = 0;
+static bool s_tkOn = false;
+bool uiClearToolKitHit(int x, int y) {
+    return s_tkOn && x >= s_tkX && x < s_tkX + s_tkW && y >= s_tkY && y < s_tkY + s_tkH;
+}
+#endif
+
 bool uiClearSquadHit(int x, int y) {
     return s_badgeOn && !Settings::boringMode() &&
            x >= s_badX && x < s_badX + s_badW && y >= s_badY && y < s_badY + s_badH;
@@ -5793,6 +5802,34 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     Pet::setGround(sqFeet);
     if (alleyPainted) AlleyMode::overlay(t, now, bandTop, squachyBottom);
     else if (!Settings::boringMode() && !s_infoOnly) drawPets(t, now, w, h, bandTop, petFloor);
+
+#if defined(DONUT_ATTACK)
+    // Tool Kit launcher: a full-width tile just under the detection counters,
+    // drawn over the scene so it is never hidden. Opens the NM-RF-HAT tools.
+    if (!s_infoOnly) {
+        int topY = tilesTop + 8;
+        for (uint8_t i = 0; i < s_tileN; i++) {
+            int b = s_tiles[i].y + s_tiles[i].h + 8;
+            if (b > topY) topY = b;
+        }
+        const int m = 10, tkH = 26;
+        s_tkX = m; s_tkY = topY; s_tkW = w - 2 * m; s_tkH = tkH;
+        s_tkOn = true;
+        if (DrawBand::has(s_tkY - 1, s_tkY + s_tkH + 1)) {
+            t.fillRoundRect(s_tkX, s_tkY, s_tkW, s_tkH, 6, Theme::blend(Theme::BG, Theme::CYAN, 48));
+            t.drawRoundRect(s_tkX, s_tkY, s_tkW, s_tkH, 6, Theme::CYAN);
+            t.setTextDatum(ML_DATUM);
+            t.setTextFont(1); t.setTextSize(1);
+            t.setTextColor(Theme::CYAN);
+            t.drawString("TOOL KIT", s_tkX + 12, s_tkY + s_tkH / 2);
+            t.setTextDatum(MR_DATUM);
+            t.drawString("RF / NFC / IR  >", s_tkX + s_tkW - 12, s_tkY + s_tkH / 2);
+            t.setTextDatum(TL_DATUM);
+        }
+    } else {
+        s_tkOn = false;
+    }
+#endif
     if (s_infoOnly) {
         const int top = (s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH : 18) + 6;
         int y = top;

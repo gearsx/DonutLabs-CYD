@@ -97,6 +97,10 @@ bool uiClearSquadHit(int x, int y);
 // named and where REMOVE FROM WATCH LIST lives. Only ever true while a watch
 // or a hunt is actually set -- the pill is not drawn otherwise.
 bool uiClearWatchPillHit(int x, int y);
+#if defined(DONUT_ATTACK)
+// The Tool Kit launcher tile on the dashboard. True if a tap landed on it.
+bool uiClearToolKitHit(int x, int y);
+#endif
 // The counter tiles under Squachy: one per kind of thing in range right now,
 // none when it is quiet. True if a tap landed on one, with the column's type
 // (AIRTAG for the trackers, CAMERA for cameras and doorbells, HACKER for

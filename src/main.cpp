@@ -2872,6 +2872,9 @@ static int stickRegionId(int x, int y) {
             if (s_scanPickerOpen) return -1;
             DetectionType col;
             if (uiClearCounterHit(x, y, col)) return 9500 + (int)col;
+#if defined(DONUT_ATTACK)
+            if (uiClearToolKitHit(x, y))     return 9610;
+#endif
             if (uiClearBubbleHit(x, y))      return 9600;
             if (uiClearSquadHit(x, y))       return 9601;
             if (uiClearWatchPillHit(x, y))   return 9602;
@@ -12095,6 +12098,14 @@ void loop() {
                 // name cannot also change the background out from under him.
                 lastTouch = now;
                 sqActive  = false;
+#endif
+#if defined(DONUT_ATTACK)
+            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen &&
+                       uiClearToolKitHit(tp.x, tp.y)) {
+                // The dashboard Tool Kit tile: straight into the NM-RF-HAT tools.
+                lastTouch = now;
+                sqActive  = false;
+                enterDonutAttack();
 #endif
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen &&
                        uiClearCounterHit(tp.x, tp.y, s_tileColumn)) {
