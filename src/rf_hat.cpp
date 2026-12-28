@@ -8,7 +8,14 @@
 
 namespace RfHat {
 
-static SPIClass s_spi(VSPI);
+// IMPORTANT: use the HSPI peripheral, not VSPI. On this CYD, TFT_eSPI drives
+// the display AND reads the XPT2046 touch on the VSPI peripheral (no
+// USE_HSPI_PORT in cyd_user_setup.h). Calling SPIClass(VSPI).begin(18,19,23,..)
+// re-points VSPI's MISO input to GPIO19 and steals it from the touch's GPIO12,
+// which froze all touch while the RF section was open. HSPI is the SD-slot bus
+// the hat physically plugs into and is otherwise idle, so the nRF24 lives there
+// and the display/touch VSPI bus is left completely alone.
+static SPIClass s_spi(HSPI);
 static RF24 *s_radio = nullptr;
 static int s_ce = DEFAULT_CE;
 static int s_csn = DEFAULT_CSN;
