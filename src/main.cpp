@@ -444,6 +444,9 @@ static void drawCrashCard(TFT_eSPI& t) {
 #if defined(DONUT_LABS)
 #include "donut_ui.h"
 #endif
+#if defined(DONUT_ATTACK)
+#include "donut_rf.h"
+#endif
 #include "alley/alley_mode.h"   // ALLEY CAT: her cat takes the touches that land on her
 #include "crowd_bench.h"
 #include "ui_alert.h"
@@ -5097,6 +5100,17 @@ static void enterDonutDetections() {
     state = AppState::DONUT_DETECTIONS;
     transitionStart = millis();
     DonutDetections::init(*canvas);
+}
+#endif
+
+#if defined(DONUT_ATTACK)
+// DONUT ATTACK -- the NM-RF-HAT RF tools section (nRF24 2.4 GHz for now).
+// Reached from Settings (Advanced) > RF HAT (nRF24). Runs its own internal
+// screen stack and tells us when the user has backed all the way out.
+static void enterDonutAttack() {
+    state = AppState::DONUT_RF;
+    transitionStart = millis();
+    DonutRf::init(*canvas);
 }
 #endif
 
@@ -11430,6 +11444,21 @@ void loop() {
             }
             break;
         }
+#if defined(DONUT_ATTACK)
+        case AppState::DONUT_RF: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { DonutRf::tick(t, now); });
+            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
+                lastTouch = now;
+                // handleTouch returns true only when the user has backed all the
+                // way out of the RF section -- land back on the settings list.
+                if (DonutRf::handleTouch(tp.x, tp.y, tft.width(), tft.height(), now)) {
+                    s_settingsTrip = true;
+                    enterSettings();
+                }
+            }
+            break;
+        }
+#endif
 #endif
 #if defined(DONUT_LABS)
         case AppState::DONUT_DETECTIONS: {
@@ -13391,6 +13420,9 @@ void loop() {
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
 #if defined(DONUT_LABS)
+#if defined(DONUT_ATTACK)
+                        case SettingsRow::DONUT_ATTACK_RF: enterDonutAttack(); break;
+#endif
                         case SettingsRow::DONUT_ABOUT:   enterDonutAbout(true); break;
                         case SettingsRow::DONUT_SET_TIME: enterDonutSetTime(false, AppState::SETTINGS); break;
                         case SettingsRow::DONUT_RESTART: uiSettingsSetConfirm(row); break;

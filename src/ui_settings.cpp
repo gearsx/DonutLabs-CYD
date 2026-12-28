@@ -142,6 +142,11 @@ static const SettingsRow ALL_ROWS[] = {
     // (the detector paused while HUMAN SENSING is up).
     SettingsRow::SENSING,
 #endif
+#if defined(DONUT_ATTACK)
+    // DONUT ATTACK -- the NM-RF-HAT RF tools (nRF24 2.4 GHz for now), grouped
+    // with the other things the board's radios do. Advanced-mode list only.
+    SettingsRow::DONUT_ATTACK_RF,
+#endif
 #if defined(CARDPUTER_ADV)
     SettingsRow::EXT_SCREEN,
 #endif
@@ -2188,6 +2193,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "MODE";
             value = Settings::basicMode() ? "BASIC >" : "ADVANCED >";
             break;
+#if defined(DONUT_ATTACK)
+        case SettingsRow::DONUT_ATTACK_RF:
+            label = "RF HAT (nRF24)"; value = ">";
+            break;
+#endif
 #endif
         case SettingsRow::UPDATE_FIRMWARE:
             // The row names the newer version when one is known, so the boot

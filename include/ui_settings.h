@@ -142,6 +142,9 @@ enum class SettingsRow : uint8_t {
     DONUT_ABOUT,      // on the SYSTEM page: the Donut Labs ABOUT screen (version, hardware, credits)
     DONUT_RESTART,    // on the SYSTEM page: restart the device (asks first)
     SIMPLE_MODE,      // pinned to the top of the MAIN page: toggles BASIC <-> ADVANCED
+#if defined(DONUT_ATTACK)
+    DONUT_ATTACK_RF,  // on the MAIN page (Advanced only): NM-RF-HAT RF tools section
+#endif
 #endif
     BACK,
     COUNT,
