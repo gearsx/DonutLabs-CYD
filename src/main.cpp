@@ -11449,6 +11449,7 @@ void loop() {
             drawTwoBand([&](TFT_eSPI& t, bool) { DonutRf::tick(t, now); });
             if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
+                Serial.printf("[rf] tap %d,%d (screen %dx%d)\n", tp.x, tp.y, tft.width(), tft.height());
                 // handleTouch returns true only when the user has backed all the
                 // way out of the RF section -- land back on the settings list.
                 if (DonutRf::handleTouch(tp.x, tp.y, tft.width(), tft.height(), now)) {

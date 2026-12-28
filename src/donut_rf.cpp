@@ -113,7 +113,9 @@ static void statusLine(TFT_eSPI &t, int w, int y) {
 
 // ---- screens ------------------------------------------------------------
 static void drawMenu(TFT_eSPI &t, int w, int h) {
-    t.fillScreen(Theme::BG);
+    // fillRect, not fillScreen: on the frame sprite fillScreen() uses the
+    // base-class (portrait) size and clears only a corner -- see DonutAbout.
+    t.fillRect(0, 0, w, h, Theme::BG);
     header(t, w, "RF HAT  //  DONUT ATTACK");
     statusLine(t, w, 52);
     R spec, pins, back;
@@ -124,7 +126,7 @@ static void drawMenu(TFT_eSPI &t, int w, int h) {
 }
 
 static void drawSpectrum(TFT_eSPI &t, int w, int h) {
-    t.fillScreen(Theme::BG);
+    t.fillRect(0, 0, w, h, Theme::BG);
     t.setTextDatum(TL_DATUM);
     t.setTextSize(1);
     t.setTextColor(Theme::CYAN, Theme::BG);
@@ -165,7 +167,7 @@ static void drawSpectrum(TFT_eSPI &t, int w, int h) {
 }
 
 static void drawPins(TFT_eSPI &t, int w, int h) {
-    t.fillScreen(Theme::BG);
+    t.fillRect(0, 0, w, h, Theme::BG);
     header(t, w, "nRF24 PINS");
     t.setTextDatum(TC_DATUM);
     t.setTextSize(1);
