@@ -2195,7 +2195,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
 #if defined(DONUT_ATTACK)
         case SettingsRow::DONUT_ATTACK_RF:
-            label = "RF HAT (nRF24)"; value = ">";
+            label = "Tool Kit"; value = ">";
             break;
 #endif
 #endif

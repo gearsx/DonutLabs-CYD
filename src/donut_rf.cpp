@@ -616,15 +616,21 @@ static void pnStatus(TFT_eSPI &t, int w, int y) {
         snprintf(b, sizeof b, "PN532 DETECTED  fw 0x%08lX", (unsigned long)Pn532::firmware());
         t.setTextColor(Theme::GREEN, Theme::BG);
     } else {
-        snprintf(b, sizeof b, "PN532 NOT FOUND  (DIP = PN532?)");
+        snprintf(b, sizeof b, "PN532 NOT FOUND  (DIP pos 3 / RFID?)");
         t.setTextColor(Theme::AMBER, Theme::BG);
     }
     t.drawString(b, w / 2, y);
     t.setTextDatum(TL_DATUM);
 }
 static void drawPMenu(TFT_eSPI &t, int w, int h) {
-    radioHeader(t, w, "PN532  NFC", "Hat DIP -> PN532 position");
+    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - I2C 27/22");
     pnStatus(t, w, 44);
+    if (!Pn532::present() && Pn532::diag()[0]) {
+        t.setTextDatum(TC_DATUM);
+        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 170), Theme::BG);
+        t.drawString(Pn532::diag(), w / 2, 54);
+        t.setTextDatum(TL_DATUM);
+    }
     button(t, vbtn(0, w), "DETECT", Theme::GREEN, false);
     button(t, vbtn(1, w), "READ TAG", Theme::CYAN, false);
     button(t, vbtn(2, w), "BACK", Theme::PINK, false);
@@ -807,7 +813,7 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
             Cc1101::begin();
             s_screen = Screen::C_MENU;
         } else if (in(c, x, y)) {
-            Pn532::setPins(Pn532::DEFAULT_CS);
+            Pn532::setPins(Pn532::DEFAULT_SDA, Pn532::DEFAULT_SCL);
             Pn532::begin();
             s_screen = Screen::P_MENU;
         } else if (in(d, x, y)) {
@@ -979,7 +985,7 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
     // ---- PN532 ----
     case Screen::P_MENU: {
         if (in(vbtn(0, w), x, y)) {
-            Pn532::begin(); // DETECT
+            if (!Pn532::begin()) Pn532::probeAll(); // DETECT, then sweep if absent
         } else if (in(vbtn(1, w), x, y)) {
             s_uidLen = 0;
             s_pMsg = "Hold a tag to the antenna";

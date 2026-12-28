@@ -1,58 +1,67 @@
-// Donut Attack -- PN532 NFC reader (see pn532_hat.h).
+// Donut Attack -- PN532 NFC reader over I2C (see pn532_hat.h).
 #if defined(DONUT_ATTACK)
 #include "pn532_hat.h"
 #include <Arduino.h>
+#include <Wire.h>
 #include <string.h>
 
 namespace Pn532 {
 
-static int s_cs = DEFAULT_CS;
+static int s_sda = DEFAULT_SDA;
+static int s_scl = DEFAULT_SCL;
 static bool s_present = false;
+static bool s_wireUp = false;
 static uint32_t s_fw = 0;
+static char s_diag[64] = "";
 
-static const uint8_t PN532_PREAMBLE = 0x00;
-static const uint8_t PN532_STARTCODE2 = 0xFF;
-static const uint8_t PN532_HOSTTOPN532 = 0xD4;
-static const uint8_t SPI_DATAWRITE = 0x01;
-static const uint8_t SPI_STATREAD = 0x02;
-static const uint8_t SPI_DATAREAD = 0x03;
-static const uint8_t SPI_READY = 0x01;
+static const uint8_t PREAMBLE = 0x00;
+static const uint8_t STARTCODE2 = 0xFF;
+static const uint8_t HOSTTOPN532 = 0xD4;
+static const uint8_t PN532TOHOST = 0xD5;
+static const uint8_t I2C_READY = 0x01;
 
-static inline void cs(bool hi) { digitalWrite(s_cs, hi ? HIGH : LOW); }
-
-// PN532 SPI is LSB-first, mode 0.
-static uint8_t xfer(uint8_t out) {
-    uint8_t in = 0;
-    for (int i = 0; i < 8; i++) {
-        digitalWrite(MOSI_PIN, ((out >> i) & 1) ? HIGH : LOW);
-        digitalWrite(SCK_PIN, HIGH);
-        if (digitalRead(MISO_PIN)) in |= (1 << i);
-        digitalWrite(SCK_PIN, LOW);
+void setPins(int sda, int scl) {
+    if (sda != s_sda || scl != s_scl) {
+        if (s_wireUp) {
+            Wire1.end();
+            s_wireUp = false;
+        }
+        s_sda = sda;
+        s_scl = scl;
     }
-    return in;
 }
-static void configBus() {
-    pinMode(SCK_PIN, OUTPUT);
-    digitalWrite(SCK_PIN, LOW);
-    pinMode(MOSI_PIN, OUTPUT);
-    pinMode(MISO_PIN, INPUT);
-}
-static void releaseBus() {
-    pinMode(SCK_PIN, INPUT);
-    pinMode(MOSI_PIN, INPUT);
-}
-
-void setPins(int cs_) { s_cs = cs_; }
-int csPin() { return s_cs; }
+int sdaPin() { return s_sda; }
+int sclPin() { return s_scl; }
 bool present() { return s_present; }
 uint32_t firmware() { return s_fw; }
+const char *diag() { return s_diag; }
+
+static void wireBegin() {
+    if (!s_wireUp) {
+        Wire1.begin(s_sda, s_scl, 100000);
+        Wire1.setTimeOut(20);
+        s_wireUp = true;
+    }
+}
+
+// Read n data bytes from the PN532. The first I2C byte is the ready/status byte
+// and is discarded. Returns false if the bus returned too little.
+static bool readData(uint8_t *buf, uint8_t n) {
+    uint8_t want = n + 1;
+    Wire1.requestFrom((uint8_t)I2C_ADDR, want);
+    if (Wire1.available() < want) {
+        while (Wire1.available()) Wire1.read();
+        return false;
+    }
+    Wire1.read(); // RDY byte
+    for (uint8_t i = 0; i < n; i++) buf[i] = Wire1.read();
+    return true;
+}
 
 static bool isReady() {
-    cs(false);
-    xfer(SPI_STATREAD);
-    uint8_t s = xfer(0x00);
-    cs(true);
-    return (s & SPI_READY) != 0;
+    Wire1.requestFrom((uint8_t)I2C_ADDR, (uint8_t)1);
+    if (Wire1.available() < 1) return false;
+    return Wire1.read() == I2C_READY;
 }
 static bool waitReady(uint32_t timeoutMs) {
     uint32_t t0 = millis();
@@ -63,66 +72,48 @@ static bool waitReady(uint32_t timeoutMs) {
     return true;
 }
 
-// Send a command frame (TFI=D4, cmd, data...).
-static void writeCommand(uint8_t cmd, const uint8_t *data, uint8_t dlen) {
+// Send a command frame (TFI=D4, cmd, data...). Returns false on I2C NACK.
+static bool writeCommand(uint8_t cmd, const uint8_t *data, uint8_t dlen) {
     uint8_t len = dlen + 2; // TFI + cmd + data
     uint8_t lcs = (uint8_t)(~len + 1);
-    cs(false);
-    delayMicroseconds(2);
-    xfer(SPI_DATAWRITE);
-    xfer(PN532_PREAMBLE);
-    xfer(PN532_PREAMBLE);
-    xfer(PN532_STARTCODE2);
-    xfer(len);
-    xfer(lcs);
-    xfer(PN532_HOSTTOPN532);
-    uint8_t sum = PN532_HOSTTOPN532 + cmd;
-    xfer(cmd);
+    Wire1.beginTransmission(I2C_ADDR);
+    Wire1.write(PREAMBLE);
+    Wire1.write(PREAMBLE);
+    Wire1.write(STARTCODE2);
+    Wire1.write(len);
+    Wire1.write(lcs);
+    Wire1.write(HOSTTOPN532);
+    uint8_t sum = HOSTTOPN532 + cmd;
+    Wire1.write(cmd);
     for (uint8_t i = 0; i < dlen; i++) {
-        xfer(data[i]);
+        Wire1.write(data[i]);
         sum += data[i];
     }
-    uint8_t dcs = (uint8_t)(~sum + 1);
-    xfer(dcs);
-    xfer(PN532_PREAMBLE);
-    cs(true);
+    Wire1.write((uint8_t)(~sum + 1)); // DCS
+    Wire1.write(PREAMBLE);
+    return Wire1.endTransmission() == 0;
 }
 
-// Read the 6-byte ACK and verify it.
+static const uint8_t ACK[6] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
 static bool readAck() {
-    static const uint8_t ACK[6] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
-    uint8_t buf[6];
-    cs(false);
-    delayMicroseconds(2);
-    xfer(SPI_DATAREAD);
-    for (int i = 0; i < 6; i++) buf[i] = xfer(0x00);
-    cs(true);
-    return memcmp(buf, ACK, 6) == 0;
+    uint8_t b[6];
+    if (!readData(b, 6)) return false;
+    return memcmp(b, ACK, 6) == 0;
 }
 
-// Read a response frame body into buf (returns payload length incl TFI+cmd, or
-// -1 on framing error). buf receives bytes starting at TFI(0xD5).
+// Read a response frame; buf receives the body starting at TFI (0xD5). Returns
+// the body length, or -1 on framing error.
 static int readResponse(uint8_t *buf, uint8_t maxLen) {
-    uint8_t hdr[6];
-    cs(false);
-    delayMicroseconds(2);
-    xfer(SPI_DATAREAD);
-    for (int i = 0; i < 5; i++) hdr[i] = xfer(0x00);
-    // hdr: 00 00 FF LEN LCS
-    if (hdr[0] != 0x00 || hdr[1] != 0x00 || hdr[2] != 0xFF) {
-        cs(true);
-        return -1;
-    }
-    uint8_t len = hdr[3];
-    if (((uint8_t)(hdr[3] + hdr[4])) != 0x00) {
-        cs(true);
-        return -1;
-    }
+    uint8_t tmp[40];
+    uint8_t want = maxLen + 8;
+    if (want > sizeof(tmp)) want = sizeof(tmp);
+    if (!readData(tmp, want)) return -1;
+    // tmp: 00 00 FF LEN LCS TFI ... DATA ... DCS 00
+    if (tmp[0] != 0x00 || tmp[1] != 0x00 || tmp[2] != 0xFF) return -1;
+    uint8_t len = tmp[3];
+    if ((uint8_t)(tmp[3] + tmp[4]) != 0x00) return -1; // LEN+LCS must be 0
     if (len > maxLen) len = maxLen;
-    for (int i = 0; i < len; i++) buf[i] = xfer(0x00);
-    xfer(0x00); // DCS
-    xfer(0x00); // postamble
-    cs(true);
+    for (uint8_t i = 0; i < len; i++) buf[i] = tmp[5 + i];
     return len;
 }
 
@@ -130,7 +121,7 @@ static bool sendAndReceive(
     uint8_t cmd, const uint8_t *data, uint8_t dlen, uint8_t *resp, uint8_t maxResp, int *respLen,
     uint32_t timeoutMs
 ) {
-    writeCommand(cmd, data, dlen);
+    if (!writeCommand(cmd, data, dlen)) return false;
     if (!waitReady(timeoutMs)) return false;
     if (!readAck()) return false;
     if (!waitReady(timeoutMs)) return false;
@@ -141,52 +132,64 @@ static bool sendAndReceive(
 }
 
 bool begin() {
-    configBus();
-    pinMode(s_cs, OUTPUT);
-    cs(true);
-    delay(5);
-
+    wireBegin();
     s_present = false;
-    uint8_t resp[20];
+    uint8_t resp[24];
     int n = 0;
-
-    // Adafruit SPI wake sequence (datasheet p.209): from LowVbat the PN532 only
-    // wakes if CS is held low ~2ms and SAMConfiguration is sent as the FIRST
-    // command. GetFirmwareVersion before that is ignored (why it read as absent).
-    // Retry a few times -- the first wake after cold boot is often dropped.
+    // I2C wake: the chip clock-stretches during SAMConfiguration, so send it
+    // first, then ask GetFirmwareVersion. Retry for the dropped cold-boot wake.
     for (int attempt = 0; attempt < 3 && !s_present; attempt++) {
-        cs(false);
-        delay(2); // hold CS low to wake; keep it low into the first command
         uint8_t sam[3] = {0x01, 0x14, 0x01}; // normal mode, no timeout, no IRQ
         sendAndReceive(0x14, sam, 3, resp, sizeof(resp), &n, 100);
-        // Now ask who you are: GetFirmwareVersion (0x02) -> D5 03 IC Ver Rev Supp
         bool ok = sendAndReceive(0x02, nullptr, 0, resp, sizeof(resp), &n, 100);
-        if (ok && n >= 6 && resp[0] == 0xD5 && resp[1] == 0x03) {
+        if (ok && n >= 6 && resp[0] == PN532TOHOST && resp[1] == 0x03) {
             s_fw = ((uint32_t)resp[2] << 24) | ((uint32_t)resp[3] << 16) |
                    ((uint32_t)resp[4] << 8) | resp[5];
             s_present = true;
         } else {
-            cs(true);
             delay(10);
         }
     }
-    releaseBus();
     return s_present;
+}
+
+const char *probeAll() {
+    wireBegin();
+    if (begin()) {
+        snprintf(s_diag, sizeof s_diag, "PN532 I2C OK on SDA%d/SCL%d", s_sda, s_scl);
+        return s_diag;
+    }
+    // Scan the bus to see what, if anything, is there.
+    int count = 0, first = -1;
+    bool at24 = false;
+    for (uint8_t a = 1; a < 127; a++) {
+        Wire1.beginTransmission(a);
+        if (Wire1.endTransmission() == 0) {
+            count++;
+            if (first < 0) first = a;
+            if (a == I2C_ADDR) at24 = true;
+        }
+    }
+    if (at24)
+        snprintf(s_diag, sizeof s_diag, "0x24 acks but no handshake - check DIP pos 3");
+    else if (count)
+        snprintf(s_diag, sizeof s_diag, "I2C 27/22: %d dev, first 0x%02X (not 0x24)", count, first);
+    else
+        snprintf(s_diag, sizeof s_diag, "I2C 27/22 silent - set DIP to pos 3 (RFID)");
+    return s_diag;
 }
 
 bool readTag(uint8_t uid[7], uint8_t *uidLen, uint8_t *sak, uint16_t *atqa, uint32_t timeoutMs) {
     if (!s_present) return false;
-    configBus();
+    wireBegin();
     // InListPassiveTarget: 1 target, 106 kbps ISO14443A.
     uint8_t params[2] = {0x01, 0x00};
     uint8_t resp[32];
     int n = 0;
     bool ok = sendAndReceive(0x4A, params, 2, resp, sizeof(resp), &n, timeoutMs);
-    releaseBus();
-    // Response: D5 4B NbTg [Tg SENS_RES(2) SEL_RES NFCIDLen NFCID...]
-    if (!ok || n < 3 || resp[0] != 0xD5 || resp[1] != 0x4B) return false;
-    uint8_t nbTg = resp[2];
-    if (nbTg < 1 || n < 8) return false;
+    // Response body: D5 4B NbTg Tg SENS_RES(2) SEL_RES NFCIDLen NFCID...
+    if (!ok || n < 3 || resp[0] != PN532TOHOST || resp[1] != 0x4B) return false;
+    if (resp[2] < 1 || n < 8) return false;
     if (atqa) *atqa = ((uint16_t)resp[4] << 8) | resp[5];
     if (sak) *sak = resp[6];
     uint8_t idLen = resp[7];
@@ -198,9 +201,10 @@ bool readTag(uint8_t uid[7], uint8_t *uidLen, uint8_t *sak, uint16_t *atqa, uint
 }
 
 void stop() {
-    configBus();
-    cs(true);
-    releaseBus();
+    if (s_wireUp) {
+        Wire1.end();
+        s_wireUp = false;
+    }
 }
 
 } // namespace Pn532
