@@ -67,13 +67,25 @@ static void writeReg(uint8_t reg, uint8_t val) {
     csn(true);
 }
 
-static void setupPins() {
+// Assert the shared clock/data lines for a transaction.
+static void configBus() {
     pinMode(SCK_PIN, OUTPUT);
+    digitalWrite(SCK_PIN, LOW);
     pinMode(MOSI_PIN, OUTPUT);
     pinMode(MISO_PIN, INPUT);
+}
+// Let go of the clock/data lines when idle. GPIO18/23 are the VSPI-default
+// pins; holding them driven between transactions is the suspected cause of the
+// touch going dead, so they are released back to high-Z whenever we are not
+// actually clocking the radio. CSN stays high (deselected) and CE low (standby).
+static void releaseBus() {
+    pinMode(SCK_PIN, INPUT);
+    pinMode(MOSI_PIN, INPUT);
+}
+static void setupPins() {
+    configBus();
     pinMode(s_csn, OUTPUT);
     pinMode(s_ce, OUTPUT);
-    digitalWrite(SCK_PIN, LOW);
     csn(true);
     ce(false);
 }
@@ -97,11 +109,13 @@ bool begin() {
     writeReg(REG_RF_CH, 0x01);
     bool ok2 = (readReg(REG_RF_CH) == 0x01);
     s_present = ok1 && ok2;
+    releaseBus(); // let go of the shared lines so touch keeps working
     return s_present;
 }
 
 uint8_t sampleChannel(int ch, uint8_t samples) {
     if (!s_present || ch < 0 || ch > 125) return 0;
+    configBus(); // assert the shared lines only while we clock the radio
     uint8_t hits = 0;
     for (uint8_t i = 0; i < samples; i++) {
         ce(false);
@@ -111,6 +125,7 @@ uint8_t sampleChannel(int ch, uint8_t samples) {
         ce(false);
         if (readReg(REG_RPD) & 0x01) hits++;
     }
+    releaseBus();
     return hits;
 }
 

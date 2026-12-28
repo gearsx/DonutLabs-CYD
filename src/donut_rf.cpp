@@ -21,9 +21,9 @@ static int s_scanPos = 0;
 // Candidate GPIOs offered on the pin-config screen -- pins the NM-RF-HAT can
 // plausibly land CE/CSN on for the CYD. The user cycles to whatever actually
 // makes the chip answer. SCK/MISO/MOSI are fixed by the hat.
-// Free GPIOs only -- the display (12/13/14/15) and touch (25/32/33/39) pins are
-// deliberately excluded so a pin change can never break the screen or touch.
-static const int CAND[] = {4, 5, 16, 17, 21, 22, 26, 27};
+// Free GPIOs only -- the display (12/13/14/15), touch (25/32/33/39) and
+// backlight (21) pins are excluded so a pin change can never break the screen.
+static const int CAND[] = {4, 5, 16, 17, 22, 26, 27};
 static const int CAND_N = sizeof(CAND) / sizeof(CAND[0]);
 static int s_ce = RfHat::DEFAULT_CE;
 static int s_csn = RfHat::DEFAULT_CSN;
@@ -47,9 +47,27 @@ static void savePins() {
     s_prefs.putInt("csn", s_csn);
     s_prefs.end();
 }
-static void applyAndProbe() {
+// Try every plausible CE/CSN pairing until the chip answers. One DETECT press
+// finds the hat's wiring without the user hand-cycling every combination.
+static bool detectSweep() {
+    static const int csnCand[] = {5, 22, 27};
+    for (unsigned i = 0; i < sizeof(csnCand) / sizeof(csnCand[0]); i++) {
+        for (int j = 0; j < CAND_N; j++) {
+            int ce = CAND[j], cs = csnCand[i];
+            if (ce == cs) continue;
+            RfHat::setPins(ce, cs);
+            if (RfHat::begin()) {
+                s_ce = ce;
+                s_csn = cs;
+                savePins();
+                return true;
+            }
+        }
+    }
+    s_ce = RfHat::DEFAULT_CE;
+    s_csn = RfHat::DEFAULT_CSN;
     RfHat::setPins(s_ce, s_csn);
-    RfHat::begin();
+    return false;
 }
 
 // ---- layout -------------------------------------------------------------
@@ -298,7 +316,7 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
             s_csn = cycleCand(s_csn, +1);
             savePins();
         } else if (in(detect, x, y)) {
-            applyAndProbe();
+            detectSweep();
         } else if (in(back, x, y)) {
             s_screen = Screen::MENU;
         }
