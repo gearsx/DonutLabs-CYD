@@ -21,7 +21,9 @@ static int s_scanPos = 0;
 // Candidate GPIOs offered on the pin-config screen -- pins the NM-RF-HAT can
 // plausibly land CE/CSN on for the CYD. The user cycles to whatever actually
 // makes the chip answer. SCK/MISO/MOSI are fixed by the hat.
-static const int CAND[] = {4, 5, 15, 16, 17, 21, 22, 25, 26, 27, 32, 33};
+// Free GPIOs only -- the display (12/13/14/15) and touch (25/32/33/39) pins are
+// deliberately excluded so a pin change can never break the screen or touch.
+static const int CAND[] = {4, 5, 16, 17, 21, 22, 26, 27};
 static const int CAND_N = sizeof(CAND) / sizeof(CAND[0]);
 static int s_ce = RfHat::DEFAULT_CE;
 static int s_csn = RfHat::DEFAULT_CSN;
