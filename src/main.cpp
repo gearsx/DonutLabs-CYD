@@ -3030,6 +3030,12 @@ static TouchPoint pollTouch() {
     TouchPoint tp = { false, 0, 0 };
     int16_t a, b;
     const bool gotTouch = sampleTouchRaw(a, b);
+#if defined(DONUT_ATTACK)
+    // Touch diagnostics while isolating the RF-screen touch problem: raw ADC
+    // whenever a press is detected in the RF section.
+    if (state == AppState::DONUT_RF && gotTouch)
+        Serial.printf("[touchraw] got a=%d b=%d\n", (int)a, (int)b);
+#endif
 #if SQW_TRACKBALL
     s_tpFromBall = !gotTouch;
     if (!gotTouch) return tdeckBallPoll();   // the trackball's cursor, off the glass

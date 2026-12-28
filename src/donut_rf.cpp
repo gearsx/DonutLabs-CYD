@@ -208,7 +208,8 @@ static void drawPins(TFT_eSPI &t, int w, int h) {
 // ---- public -------------------------------------------------------------
 void init(TFT_eSPI &t) {
     loadPins();
-    applyAndProbe();
+    // NOTE: deliberately NOT probing the radio on entry while we isolate the
+    // touch problem -- nothing RF-related runs until APPLY + DETECT is pressed.
     for (int i = 0; i < 126; i++) s_spec[i] = 0;
     s_scanPos = 0;
     s_screen = Screen::MENU;
@@ -266,7 +267,6 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
         R spec, pins, back;
         menuRects(w, h, spec, pins, back);
         if (in(spec, x, y)) {
-            applyAndProbe();
             s_scanPos = 0;
             s_screen = Screen::SPECTRUM;
         } else if (in(pins, x, y)) {
