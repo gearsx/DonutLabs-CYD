@@ -43,6 +43,17 @@ static void wireBegin() {
         s_wireUp = true;
     }
 }
+// Release SDA/SCL back to high-Z between operations. Leaving the I2C peripheral
+// holding 27/22 is what stalled the touchscreen on this screen -- same class of
+// bug the bit-bang radios avoid by releasing the shared bus when idle.
+static void wireEnd() {
+    if (s_wireUp) {
+        Wire1.end();
+        s_wireUp = false;
+    }
+    pinMode(s_sda, INPUT);
+    pinMode(s_scl, INPUT);
+}
 
 // Read n data bytes from the PN532. The first I2C byte is the ready/status byte
 // and is discarded. Returns false if the bus returned too little.
@@ -150,16 +161,17 @@ bool begin() {
             delay(10);
         }
     }
+    wireEnd(); // release 27/22 so touch keeps working
     return s_present;
 }
 
 const char *probeAll() {
-    wireBegin();
-    if (begin()) {
+    if (begin()) { // begin() releases the bus on its own
         snprintf(s_diag, sizeof s_diag, "PN532 I2C OK on SDA%d/SCL%d", s_sda, s_scl);
         return s_diag;
     }
     // Scan the bus to see what, if anything, is there.
+    wireBegin();
     int count = 0, first = -1;
     bool at24 = false;
     for (uint8_t a = 1; a < 127; a++) {
@@ -170,6 +182,7 @@ const char *probeAll() {
             if (a == I2C_ADDR) at24 = true;
         }
     }
+    wireEnd();
     if (at24)
         snprintf(s_diag, sizeof s_diag, "0x24 acks but no handshake - check DIP pos 3");
     else if (count)
@@ -187,6 +200,7 @@ bool readTag(uint8_t uid[7], uint8_t *uidLen, uint8_t *sak, uint16_t *atqa, uint
     uint8_t resp[32];
     int n = 0;
     bool ok = sendAndReceive(0x4A, params, 2, resp, sizeof(resp), &n, timeoutMs);
+    wireEnd(); // release 27/22 so touch keeps working
     // Response body: D5 4B NbTg Tg SENS_RES(2) SEL_RES NFCIDLen NFCID...
     if (!ok || n < 3 || resp[0] != PN532TOHOST || resp[1] != 0x4B) return false;
     if (resp[2] < 1 || n < 8) return false;
@@ -200,12 +214,7 @@ bool readTag(uint8_t uid[7], uint8_t *uidLen, uint8_t *sak, uint16_t *atqa, uint
     return true;
 }
 
-void stop() {
-    if (s_wireUp) {
-        Wire1.end();
-        s_wireUp = false;
-    }
-}
+void stop() { wireEnd(); }
 
 } // namespace Pn532
 #endif // DONUT_ATTACK
