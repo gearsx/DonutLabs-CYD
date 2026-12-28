@@ -21,10 +21,10 @@ static const int SCK_PIN = 18;
 static const int MISO_PIN = 19;
 static const int MOSI_PIN = 23;
 
-// Configurable control pins. Defaults: CSN on the hat's shared TF_CS (GPIO5),
-// CE on GPIO22 (freed from I2C when the DIP selects nRF24) -- a starting point
-// to confirm on hardware, not a guarantee.
-static const int DEFAULT_CSN = 5;
+// Configurable control pins. Defaults confirmed on real NM-RF-HAT hardware
+// (RF HAT > nRF24 PINS auto-detect): CE on GPIO22, CSN on GPIO27. Still
+// re-confirmable on the board in case a hat revision wires them differently.
+static const int DEFAULT_CSN = 27;
 static const int DEFAULT_CE = 22;
 
 void setPins(int ce, int csn); // in RAM; persistence is the caller's job
