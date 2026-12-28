@@ -26,6 +26,12 @@ static const int CAND_N = sizeof(CAND) / sizeof(CAND[0]);
 static int s_ce = RfHat::DEFAULT_CE;
 static int s_csn = RfHat::DEFAULT_CSN;
 
+static int s_tapX = -1, s_tapY = -1;
+void noteTap(int x, int y) {
+    s_tapX = x;
+    s_tapY = y;
+}
+
 static Preferences s_prefs;
 static void loadPins() {
     s_prefs.begin("rfhat", true);
@@ -227,6 +233,16 @@ void tick(TFT_eSPI &t, uint32_t) {
     case Screen::PINS:
         drawPins(t, w, h);
         break;
+    }
+    // Camera-free touch debug: the last raw tap and this screen's size, so a
+    // mismatch between where you tap and where buttons are is visible on-device.
+    {
+        char dbg[32];
+        snprintf(dbg, sizeof dbg, "T:%d,%d  %dx%d", s_tapX, s_tapY, w, h);
+        t.setTextDatum(BL_DATUM);
+        t.setTextSize(1);
+        t.setTextColor(Theme::GREEN, Theme::BG);
+        t.drawString(dbg, 4, h - 2);
     }
     t.setTextDatum(TL_DATUM); // leave the datum as other screens expect it
 }

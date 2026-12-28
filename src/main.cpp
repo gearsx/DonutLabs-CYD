@@ -11447,6 +11447,7 @@ void loop() {
 #if defined(DONUT_ATTACK)
         case AppState::DONUT_RF: {
             drawTwoBand([&](TFT_eSPI& t, bool) { DonutRf::tick(t, now); });
+            if (tp.valid) DonutRf::noteTap(tp.x, tp.y); // show every raw touch, debounced or not
             if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
                 Serial.printf("[rf] tap %d,%d (screen %dx%d)\n", tp.x, tp.y, tft.width(), tft.height());
