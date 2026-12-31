@@ -224,10 +224,43 @@ static bool sendAndReceive(
     return true;
 }
 
+// Real bus scan on one pin ordering: 1-byte writes (reliable address-ACK, unlike
+// zero-length writes which the ESP32 reports as success) plus read probes at the
+// PN532 addresses. Logs everything over serial.
+static void scanOne(int sda, int scl) {
+    ledcDetachPin(sda);
+    ledcDetachPin(scl);
+    Wire1.begin(sda, scl, 100000);
+    Wire1.setTimeOut(50);
+    Serial.printf("[scan] --- SDA=%d SCL=%d ---\n", sda, scl);
+    int acks = 0;
+    for (uint8_t a = 0x08; a <= 0x77; a++) {
+        Wire1.beginTransmission(a);
+        Wire1.write((uint8_t)0x00); // force a real data phase
+        if (Wire1.endTransmission() == 0) {
+            Serial.printf("[scan]   write-ACK at 0x%02X\n", a);
+            acks++;
+        }
+    }
+    uint8_t probe[3] = {0x24, 0x48, 0x49};
+    for (int i = 0; i < 3; i++) {
+        int got = Wire1.requestFrom(probe[i], (uint8_t)1);
+        Serial.printf("[scan]   read 0x%02X -> %d byte(s)\n", probe[i], got);
+        while (Wire1.available()) Wire1.read();
+    }
+    Serial.printf("[scan]   total write-ACKs: %d\n", acks);
+    Wire1.end();
+    pinMode(sda, INPUT);
+    pinMode(scl, INPUT);
+    delay(5);
+}
+
 bool begin() {
     extern bool g_pnTrace;
     g_pnTrace = true;
     Serial.printf("\n[pn532] === DETECT begin: SDA=%d SCL=%d addr=0x%02X ===\n", s_sda, s_scl, I2C_ADDR);
+    scanOne(27, 22); // manual wiring: SDA=27 SCL=22
+    scanOne(22, 27); // swapped, in case SDA/SCL are reversed
     wireBegin();
     s_present = false;
     uint8_t resp[24];
