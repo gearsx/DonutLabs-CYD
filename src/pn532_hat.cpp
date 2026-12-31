@@ -262,7 +262,16 @@ bool begin() {
     s_present = false;
     uint8_t resp[24];
     int n = 0;
-    if (g_pnTrace) Serial.printf("[pn532] begin SDA=%d SCL=%d addr=0x%02X\n", s_sda, s_scl, I2C_ADDR);
+    if (g_pnTrace) {
+        Serial.printf("[pn532] begin SDA=%d SCL=%d addr=0x%02X\n", s_sda, s_scl, I2C_ADDR);
+        uint8_t rb = 0xAA;
+        bool rok = i2cRead(&rb, 1);
+        Serial.printf("[pn532] readProbe ok=%d byte=0x%02X (expect ok=1 if primitives work)\n", (int)rok, rb);
+        i2cStart();
+        bool wok = i2cWriteByte((uint8_t)(I2C_ADDR << 1));
+        i2cStop();
+        Serial.printf("[pn532] writeAddrProbe(0x%02X) ack=%d\n", (uint8_t)(I2C_ADDR << 1), (int)wok);
+    }
     // Wake: SAMConfiguration first (the chip clock-stretches to wake), then ask
     // GetFirmwareVersion. Retry for a dropped cold-boot wake.
     for (int attempt = 0; attempt < 4 && !s_present; attempt++) {
