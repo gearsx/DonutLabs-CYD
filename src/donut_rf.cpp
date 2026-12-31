@@ -4,7 +4,6 @@
 #include "rf_hat.h"
 #include "donut_mj.h"
 #include "cc1101_hat.h"
-#include "pn532_hat.h"
 #include "ir_hat.h"
 #include "theme.h"
 #include "donut_ui.h"
@@ -27,9 +26,6 @@ enum class Screen : uint8_t {
     C_MENU,
     C_SCAN,
     C_OOK,
-    // PN532 (NFC)
-    P_MENU,
-    P_READ,
     // IR
     I_MENU,
     I_CAPTURE,
@@ -58,13 +54,6 @@ static const int RAW_MAX = 300;
 static uint16_t s_raw[RAW_MAX];
 static int s_rawCount = 0;
 static float s_rawMhz = 433.92f;
-
-// ---- PN532 NFC state ----
-static uint8_t s_uid[7];
-static uint8_t s_uidLen = 0;
-static uint8_t s_sak = 0;
-static uint16_t s_atqa = 0;
-static const char *s_pMsg = "Hold a tag to the antenna";
 
 // ---- IR state ----
 static const char *s_iMsg = "";
@@ -520,8 +509,8 @@ static void drawHub(TFT_eSPI &t, int w, int h) {
     hubRects(w, h, a, b, c, d, back);
     button(t, a, "nRF24  2.4GHz", Theme::CYAN, false);
     button(t, b, "CC1101 Sub-GHz", Theme::AMBER, false);
-    button(t, c, "NFC  PN532", Theme::GREEN, false);
-    button(t, d, "IR", Theme::PURPLE, false);
+    button(t, c, "IR", Theme::PURPLE, false);
+    (void)d;
     button(t, back, "BACK", Theme::PINK, false);
     t.setTextDatum(TL_DATUM);
 }
@@ -605,58 +594,6 @@ static void drawCOok(TFT_eSPI &t, int w, int h) {
     R rep = vbtn(2, w);
     button(t, rep, "REPLAY", s_rawCount > 0 ? Theme::GREEN : Theme::blend(Theme::BG, Theme::WHITE, 60),
            false);
-    button(t, vbtn(3, w), "BACK", Theme::PINK, false);
-}
-
-// ---- PN532 --------------------------------------------------------------
-static void pnStatus(TFT_eSPI &t, int w, int y) {
-    t.setTextDatum(TC_DATUM);
-    char b[44];
-    if (Pn532::present()) {
-        snprintf(b, sizeof b, "PN532 DETECTED  fw 0x%08lX", (unsigned long)Pn532::firmware());
-        t.setTextColor(Theme::GREEN, Theme::BG);
-    } else {
-        snprintf(b, sizeof b, "PN532 NOT FOUND  (DIP pos 3 / RFID?)");
-        t.setTextColor(Theme::AMBER, Theme::BG);
-    }
-    t.drawString(b, w / 2, y);
-    t.setTextDatum(TL_DATUM);
-}
-static void drawPMenu(TFT_eSPI &t, int w, int h) {
-    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - I2C 27/22");
-    pnStatus(t, w, 44);
-    if (!Pn532::present() && Pn532::diag()[0]) {
-        t.setTextDatum(TC_DATUM);
-        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 170), Theme::BG);
-        t.drawString(Pn532::diag(), w / 2, 54);
-        t.setTextDatum(TL_DATUM);
-    }
-    button(t, vbtn(0, w), "DETECT", Theme::GREEN, false);
-    button(t, vbtn(1, w), "READ TAG", Theme::CYAN, false);
-    button(t, vbtn(2, w), "BACK", Theme::PINK, false);
-}
-static void drawPRead(TFT_eSPI &t, int w, int h) {
-    radioHeader(t, w, "PN532  READ TAG", "13.56 MHz ISO14443A");
-    pnStatus(t, w, 44);
-    t.setTextColor(Theme::WHITE, Theme::BG);
-    if (s_uidLen > 0) {
-        char uid[40];
-        int p = 0;
-        for (int i = 0; i < s_uidLen && p < (int)sizeof(uid) - 3; i++)
-            p += snprintf(uid + p, sizeof(uid) - p, "%02X ", s_uid[i]);
-        t.setTextColor(Theme::CYAN, Theme::BG);
-        t.drawString("UID:", 10, 66);
-        t.setTextColor(Theme::GREEN, Theme::BG);
-        t.drawString(uid, 44, 66);
-        char meta[44];
-        snprintf(meta, sizeof meta, "SAK 0x%02X  ATQA 0x%04X  (%d bytes)", s_sak, s_atqa, s_uidLen);
-        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 170), Theme::BG);
-        t.drawString(meta, 10, 84);
-    } else {
-        t.setTextColor(Theme::AMBER, Theme::BG);
-        t.drawString(s_pMsg, 10, 70);
-    }
-    button(t, vbtn(2, w), "SCAN AGAIN", Theme::CYAN, false);
     button(t, vbtn(3, w), "BACK", Theme::PINK, false);
 }
 
@@ -773,12 +710,6 @@ void tick(TFT_eSPI &t, uint32_t) {
     case Screen::C_OOK:
         drawCOok(t, w, h);
         break;
-    case Screen::P_MENU:
-        drawPMenu(t, w, h);
-        break;
-    case Screen::P_READ:
-        drawPRead(t, w, h);
-        break;
     case Screen::I_MENU:
         drawIMenu(t, w, h);
         break;
@@ -813,11 +744,6 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
             Cc1101::begin();
             s_screen = Screen::C_MENU;
         } else if (in(c, x, y)) {
-            Pn532::setPins(Pn532::DEFAULT_SCK, Pn532::DEFAULT_MISO, Pn532::DEFAULT_MOSI, Pn532::DEFAULT_CS);
-            // Do NOT probe on entry -- the user taps DETECT to probe (which
-            // releases the shared SPI bus afterwards).
-            s_screen = Screen::P_MENU;
-        } else if (in(d, x, y)) {
             IrHat::setPins(IrHat::DEFAULT_TX, IrHat::DEFAULT_RX);
             s_iMsg = "";
             s_screen = Screen::I_MENU;
@@ -980,34 +906,6 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
         } else if (in(vbtn(3, w), x, y)) {
             Cc1101::idle();
             s_screen = Screen::C_MENU;
-        }
-        return false;
-    }
-    // ---- PN532 ----
-    case Screen::P_MENU: {
-        if (in(vbtn(0, w), x, y)) {
-            if (!Pn532::begin()) Pn532::probeAll(); // DETECT, then sweep if absent
-        } else if (in(vbtn(1, w), x, y)) {
-            s_uidLen = 0;
-            s_pMsg = "Hold a tag to the antenna";
-            s_screen = Screen::P_READ;
-        } else if (in(vbtn(2, w), x, y)) {
-            Pn532::stop();
-            s_screen = Screen::HUB;
-        }
-        return false;
-    }
-    case Screen::P_READ: {
-        if (in(vbtn(2, w), x, y)) { // SCAN AGAIN
-            s_uidLen = 0;
-            s_pMsg = "reading...";
-            bool ok = Pn532::readTag(s_uid, &s_uidLen, &s_sak, &s_atqa, 800);
-            if (!ok) {
-                s_uidLen = 0;
-                s_pMsg = "No tag. Hold one to the antenna.";
-            }
-        } else if (in(vbtn(3, w), x, y)) {
-            s_screen = Screen::P_MENU;
         }
         return false;
     }

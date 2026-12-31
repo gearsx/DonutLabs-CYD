@@ -1,0 +1,13 @@
+{
+  "name": "Donut Attack",
+  "version": "0.2",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "DonutAttack-v0.2-full.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

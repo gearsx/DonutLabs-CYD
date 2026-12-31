@@ -204,6 +204,32 @@
     </p>
   </section>
 
+  <!-- DONUT ATTACK (NM-RF-HAT) -->
+  <section class="card flash">
+    <h2>Install Donut Attack <span class="ver">v0.2</span></h2>
+    <p>The <b>NM-RF-HAT</b> (“top hat”) radio build for the ST7789 CYD: an
+      <b>nRF24 2.4&nbsp;GHz</b> spectrum scanner + MouseJack tools, a
+      <b>CC1101 sub-GHz</b> scanner (315/433/868/915) with OOK capture/replay, and
+      <b>IR</b> capture/replay — selected on-screen to match the hat’s DIP switch.
+      Flash this onto a board that has the NM-RF-HAT fitted.</p>
+
+    <esp-web-install-button id="installer-attack" manifest="manifest-donutattack.json">
+      <button class="flash-btn" slot="activate"><span class="ico">⚡</span>Flash Donut Attack</button>
+      <span slot="unsupported" class="unsupported">
+        <b>This browser can’t flash.</b> Open this page in <b>Chrome</b> or <b>Edge</b> on a
+        desktop/laptop (the Web Serial API isn’t available in Firefox, Safari, or on phones).
+      </span>
+      <span slot="not-allowed" class="not-allowed">
+        You must use <b>HTTPS</b> (or localhost). Make sure this page is served over https://.
+      </span>
+    </esp-web-install-button>
+
+    <p style="color:var(--muted);font-size:12.5px;margin:16px 0 0">
+      ESP32-2432S028 (CYD, ST7789) · full 4&nbsp;MB image · flash offset 0x0 ·
+      SHA-256 <code style="word-break:break-all">ece010479c79d58790217fce5c6590abf11707b0e438a164b8b37c3cccffd03b</code>
+    </p>
+  </section>
+
   <!-- WHAT IT DOES -->
   <section class="card">
     <h3 class="sec">What this flash does</h3>
