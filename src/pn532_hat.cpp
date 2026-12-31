@@ -35,16 +35,15 @@ bool g_pnTrace = false;
 // ---- bit-bang software SPI: LSB-first, mode 0 (CPOL=0 idle low, CPHA=0 sample
 // on the rising edge). Data is set up while SCK is low, sampled as SCK rises. ---
 static inline uint8_t spiXfer(uint8_t out) {
+    // Mirrors the proven CC1101 bit-bang primitive on this same bus (no explicit
+    // delays; the ESP32 GPIO overhead sets the ~250 kHz rate), but LSB-first for
+    // the PN532. Mode 0: MOSI set while SCK low, MISO sampled just after SCK high.
     uint8_t in = 0;
     for (int i = 0; i < 8; i++) { // LSB first
-        digitalWrite(s_mosi, (out & 0x01) ? HIGH : LOW);
-        out >>= 1;
-        delayMicroseconds(2);
+        digitalWrite(s_mosi, ((out >> i) & 1) ? HIGH : LOW);
         digitalWrite(s_sck, HIGH);
-        delayMicroseconds(2);
-        if (digitalRead(s_miso)) in |= (uint8_t)(1 << i); // sample mid-high (mode 0)
+        if (digitalRead(s_miso)) in |= (uint8_t)(1 << i);
         digitalWrite(s_sck, LOW);
-        delayMicroseconds(2);
     }
     return in;
 }
@@ -58,7 +57,7 @@ static void busBegin() {
     pinMode(s_sck, OUTPUT);
     pinMode(s_mosi, OUTPUT);
     pinMode(s_cs, OUTPUT);
-    pinMode(s_miso, INPUT_PULLUP); // so a floating MISO reads 0xFF, a driven one 0x00
+    pinMode(s_miso, INPUT); // plain INPUT, like the working CC1101 driver
     digitalWrite(s_sck, LOW); // mode 0 idle
     digitalWrite(s_mosi, LOW);
     digitalWrite(s_cs, HIGH);
