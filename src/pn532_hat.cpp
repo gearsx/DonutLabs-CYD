@@ -133,15 +133,17 @@ static bool i2cWrite(const uint8_t *buf, uint8_t n, bool *addrAck = nullptr) {
     return busOk;
 }
 
-// Full read transaction: read n bytes (NACK the last). Returns false if the
-// read address is not ACKed.
-static bool i2cRead(uint8_t *buf, uint8_t n) {
+// Full read transaction: read n bytes (NACK the last). Clocks the bytes in even
+// if the read address did not ACK (so a diagnostic can see what the bus returns);
+// *rdAck, if given, reports the read-address ACK bit.
+static bool i2cRead(uint8_t *buf, uint8_t n, bool *rdAck = nullptr) {
     i2cStart();
     bool a = false;
-    if (!i2cWriteByte((uint8_t)((I2C_ADDR << 1) | 1), &a) || !a) { i2cStop(); return false; }
+    if (!i2cWriteByte((uint8_t)((I2C_ADDR << 1) | 1), &a)) { i2cStop(); if (rdAck) *rdAck = false; return false; }
+    if (rdAck) *rdAck = a;
     for (uint8_t i = 0; i < n; i++) buf[i] = i2cReadByte(i < (uint8_t)(n - 1));
     i2cStop();
-    return true;
+    return a; // true only if the slave actually ACKed the read address
 }
 
 // ---- bus lifecycle (detach LEDC from the pads, release to high-Z when idle) --
@@ -276,13 +278,18 @@ bool begin() {
     int n = 0;
     if (g_pnTrace) {
         Serial.printf("[pn532] begin SDA=%d SCL=%d addr=0x%02X\n", s_sda, s_scl, I2C_ADDR);
-        uint8_t rb = 0xAA;
-        bool rok = i2cRead(&rb, 1);
-        Serial.printf("[pn532] readProbe ok=%d byte=0x%02X (expect ok=1 if primitives work)\n", (int)rok, rb);
-        i2cStart();
-        bool wok = i2cWriteByte((uint8_t)(I2C_ADDR << 1));
-        i2cStop();
-        Serial.printf("[pn532] writeAddrProbe(0x%02X) ack=%d\n", (uint8_t)(I2C_ADDR << 1), (int)wok);
+        // Deliver one SAMConfig to wake, wait, then raw-read 10 bytes IGNORING the
+        // read ACK, to see exactly what the chip puts on the bus post-wake.
+        uint8_t sam[3] = {0x01, 0x14, 0x01};
+        bool ad = false;
+        writeCommand(0x14, sam, 3);
+        delay(20);
+        uint8_t raw[10];
+        bool rok = i2cRead(raw, 10, &ad);
+        Serial.printf("[pn532] postwake rdAck=%d raw:", (int)ad);
+        for (int i = 0; i < 10; i++) Serial.printf(" %02X", raw[i]);
+        Serial.printf("\n");
+        delay(5);
     }
     // Wake: SAMConfiguration first (the chip clock-stretches to wake), then ask
     // GetFirmwareVersion. Retry for a dropped cold-boot wake.
