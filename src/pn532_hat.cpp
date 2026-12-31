@@ -134,7 +134,16 @@ static bool writeCommand(uint8_t cmd, const uint8_t *data, uint8_t dlen) {
     }
     Wire1.write((uint8_t)(~sum + 1)); // DCS
     Wire1.write(PREAMBLE);
-    return Wire1.endTransmission() == 0;
+    extern bool g_pnTrace;
+    uint8_t ec = Wire1.endTransmission();
+    if (g_pnTrace) {
+        // Also probe the bare address so we can tell an address-NACK from a
+        // data-NACK / stretch-timeout on the full write.
+        Wire1.beginTransmission(I2C_ADDR);
+        uint8_t ac = Wire1.endTransmission();
+        Serial.printf("[pn532]   endTx=%u (addrProbe=%u) [0=ok 2=addrNACK 3=dataNACK 5=timeout]\n", ec, ac);
+    }
+    return ec == 0;
 }
 
 static const uint8_t ACK[6] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
