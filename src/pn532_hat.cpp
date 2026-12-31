@@ -277,19 +277,30 @@ bool begin() {
     uint8_t resp[24];
     int n = 0;
     if (g_pnTrace) {
-        Serial.printf("[pn532] begin SDA=%d SCL=%d addr=0x%02X\n", s_sda, s_scl, I2C_ADDR);
-        // Deliver one SAMConfig to wake, wait, then raw-read 10 bytes IGNORING the
-        // read ACK, to see exactly what the chip puts on the bus post-wake.
-        uint8_t sam[3] = {0x01, 0x14, 0x01};
-        bool ad = false;
-        writeCommand(0x14, sam, 3);
-        delay(20);
-        uint8_t raw[10];
-        bool rok = i2cRead(raw, 10, &ad);
-        Serial.printf("[pn532] postwake rdAck=%d raw:", (int)ad);
-        for (int i = 0; i < 10; i++) Serial.printf(" %02X", raw[i]);
-        Serial.printf("\n");
-        delay(5);
+        // Probe several candidate SDA/SCL pairs. Different sources give different
+        // pins for this hat (manual: 27/22; Bruce hat code: 26/25; a C5 map:
+        // 22/27). For each: wake with SAMConfig, then raw-read; a real PN532
+        // drives a 0x00/0x01 status byte, an empty bus floats to 0xFF.
+        static const int pairs[][2] = {{27, 22}, {26, 25}, {25, 26}, {21, 22}, {22, 21}, {4, 22}, {22, 4}};
+        int saveS = s_sda, saveC = s_scl;
+        for (auto &pr : pairs) {
+            s_sda = pr[0]; s_scl = pr[1];
+            s_busUp = false;
+            busBegin();
+            uint8_t sam[3] = {0x01, 0x14, 0x01};
+            bool ad = false;
+            writeCommand(0x14, sam, 3);
+            delay(20);
+            uint8_t raw[8];
+            i2cRead(raw, 8, &ad);
+            Serial.printf("[pn532] pins SDA=%2d SCL=%2d rdAck=%d raw: %02X %02X %02X %02X %02X %02X %02X %02X\n",
+                          pr[0], pr[1], (int)ad, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]);
+            busEnd();
+            delay(5);
+        }
+        s_sda = saveS; s_scl = saveC;
+        s_busUp = false;
+        busBegin();
     }
     // Wake: SAMConfiguration first (the chip clock-stretches to wake), then ask
     // GetFirmwareVersion. Retry for a dropped cold-boot wake.
