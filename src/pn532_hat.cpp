@@ -68,27 +68,33 @@ static void i2cStop() {
     delayMicroseconds(HALF);
 }
 
-// Write a byte, return true if the slave ACKed.
-static bool i2cWriteByte(uint8_t b) {
+// Clock out one byte. Returns true if the bus clocked cleanly (SCL never stuck);
+// *acked, if given, receives the ACK bit (true = slave pulled SDA low). We do
+// NOT abort on a missing ACK: the PN532 stretches SCL during the write-address
+// ACK while its oscillator wakes from power-down, and both the ESP32 hardware
+// I2C and a naive bit-bang misread that as a NACK. Delivering the whole frame
+// anyway is what actually completes the wake; the checksum-validated response is
+// the real success gate.
+static bool i2cWriteByte(uint8_t b, bool *acked = nullptr) {
     for (int i = 0; i < 8; i++) {
         if (b & 0x80) sdaRelease(); else sdaDrive0();
         b <<= 1;
         delayMicroseconds(HALF);
-        if (!sclHighWait()) return false;
+        if (!sclHighWait()) return false; // SCL truly stuck -> dead bus
         delayMicroseconds(HALF);
         sclDrive0();
         delayMicroseconds(1);
     }
-    // 9th clock: read ACK (SDA pulled low by slave == ACK).
+    // 9th clock: sample ACK (SDA pulled low by slave == ACK).
     sdaRelease();
     delayMicroseconds(HALF);
     if (!sclHighWait()) return false;
     delayMicroseconds(2);
-    int ack = sdaRead();
+    if (acked) *acked = (sdaRead() == 0);
     delayMicroseconds(HALF);
     sclDrive0();
     delayMicroseconds(HALF);
-    return ack == 0;
+    return true;
 }
 
 // Read a byte; send ACK after it if more bytes follow, else NACK.
@@ -114,20 +120,25 @@ static uint8_t i2cReadByte(bool ackAfter) {
     return v;
 }
 
-// Full write transaction to the PN532. Returns false on any NACK.
-static bool i2cWrite(const uint8_t *buf, uint8_t n) {
+// Full write transaction. Delivers every byte regardless of ACK (to push the
+// PN532 through its wake stretch); returns false only if the bus is physically
+// stuck. *addrAck, if given, reports whether the write address was ACKed.
+static bool i2cWrite(const uint8_t *buf, uint8_t n, bool *addrAck = nullptr) {
     i2cStart();
-    bool ok = i2cWriteByte((uint8_t)(I2C_ADDR << 1)); // write address
-    for (uint8_t i = 0; i < n && ok; i++) ok = i2cWriteByte(buf[i]);
+    bool a = false;
+    bool busOk = i2cWriteByte((uint8_t)(I2C_ADDR << 1), &a);
+    if (addrAck) *addrAck = a;
+    for (uint8_t i = 0; i < n && busOk; i++) busOk = i2cWriteByte(buf[i], nullptr);
     i2cStop();
-    return ok;
+    return busOk;
 }
 
 // Full read transaction: read n bytes (NACK the last). Returns false if the
 // read address is not ACKed.
 static bool i2cRead(uint8_t *buf, uint8_t n) {
     i2cStart();
-    if (!i2cWriteByte((uint8_t)((I2C_ADDR << 1) | 1))) { i2cStop(); return false; }
+    bool a = false;
+    if (!i2cWriteByte((uint8_t)((I2C_ADDR << 1) | 1), &a) || !a) { i2cStop(); return false; }
     for (uint8_t i = 0; i < n; i++) buf[i] = i2cReadByte(i < (uint8_t)(n - 1));
     i2cStop();
     return true;
@@ -202,9 +213,10 @@ static bool writeCommand(uint8_t cmd, const uint8_t *data, uint8_t dlen) {
     for (uint8_t i = 0; i < dlen; i++) { frame[p++] = data[i]; sum += data[i]; }
     frame[p++] = (uint8_t)(~sum + 1); // DCS
     frame[p++] = 0x00;                // postamble
-    bool ok = i2cWrite(frame, p);
-    if (g_pnTrace) Serial.printf("[pn532]   cmd=%02X writeAck=%d\n", cmd, (int)ok);
-    return ok;
+    bool addrAck = false;
+    bool busOk = i2cWrite(frame, p, &addrAck);
+    if (g_pnTrace) Serial.printf("[pn532]   cmd=%02X delivered=%d addrAck=%d\n", cmd, (int)busOk, (int)addrAck);
+    return busOk; // delivered unless the bus is physically stuck
 }
 
 static bool sendAndReceive(
@@ -212,7 +224,7 @@ static bool sendAndReceive(
     uint32_t timeoutMs
 ) {
     if (!writeCommand(cmd, data, dlen)) return false;
-    delay(1);
+    delay(5); // let the oscillator start after the wake-stretch before polling
     if (!waitReady(timeoutMs)) { if (g_pnTrace) Serial.printf("[pn532]   ack not ready\n"); return false; }
     uint8_t ab[6];
     if (!readData(ab, 6) || memcmp(ab, ACK, 6) != 0) {
