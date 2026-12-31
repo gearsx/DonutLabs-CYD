@@ -623,7 +623,7 @@ static void pnStatus(TFT_eSPI &t, int w, int y) {
     t.setTextDatum(TL_DATUM);
 }
 static void drawPMenu(TFT_eSPI &t, int w, int h) {
-    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - I2C 27/22");
+    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - SPI 18/19/23 cs27");
     pnStatus(t, w, 44);
     if (!Pn532::present() && Pn532::diag()[0]) {
         t.setTextDatum(TC_DATUM);
@@ -813,9 +813,9 @@ bool handleTouch(int x, int y, int w, int h, uint32_t) {
             Cc1101::begin();
             s_screen = Screen::C_MENU;
         } else if (in(c, x, y)) {
-            Pn532::setPins(Pn532::DEFAULT_SDA, Pn532::DEFAULT_SCL);
-            // Do NOT probe on entry -- an I2C stall would freeze the menu. The
-            // user taps DETECT to probe (which releases the bus afterwards).
+            Pn532::setPins(Pn532::DEFAULT_SCK, Pn532::DEFAULT_MISO, Pn532::DEFAULT_MOSI, Pn532::DEFAULT_CS);
+            // Do NOT probe on entry -- the user taps DETECT to probe (which
+            // releases the shared SPI bus afterwards).
             s_screen = Screen::P_MENU;
         } else if (in(d, x, y)) {
             IrHat::setPins(IrHat::DEFAULT_TX, IrHat::DEFAULT_RX);

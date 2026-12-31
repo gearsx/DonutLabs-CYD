@@ -1,34 +1,38 @@
-// Donut Attack -- NM-RF-HAT PN532 NFC reader (13.56 MHz) over I2C.
+// Donut Attack -- NM-RF-HAT PN532 NFC reader (13.56 MHz) over software SPI.
 //
-// Per the NMTech hat manual (3.4): the PN532 speaks I2C, not SPI. On an ESP32-D0
-// board (this CYD) the hat wires SCL->IO22, SDA->IO27 -- matching Bruce's
-// i2c_bus{sda27, scl22} -- reached when the DIP switch is in position 3 (RFID).
-// We drive it on the secondary I2C peripheral (Wire1) so it never touches the
-// display (VSPI) or touch (HSPI). 7-bit address 0x24.
+// The NM-RF-HAT routes the PN532 through the same shared bit-bang SPI bus as the
+// other radios (sck=18, miso=19, mosi=23), with CS on IO27, selected by the DIP
+// switch in position 3 (RFID) -- exactly as Bruce drives it (PN532_bus =
+// {18,19,23,27}, Adafruit_PN532 software-SPI, LSB-first, SPI mode 0). The hat's
+// documented "I2C" option is not how this board is wired; SPI is. We bit-bang it
+// so it never touches the display (VSPI) or touch (HSPI), detaching the LEDC
+// backlight channel from IO27 first and releasing every line to high-Z when idle.
 //
 // Compiled only in the DONUT_ATTACK build. begin() reports whether the chip
-// answered (firmware-version handshake); every call is safe when it did not.
+// answered (GetFirmwareVersion handshake); every call is safe when it did not.
 #pragma once
 #if defined(DONUT_ATTACK)
 #include <stdint.h>
 
 namespace Pn532 {
 
-static const int DEFAULT_SDA = 27;
-static const int DEFAULT_SCL = 22;
-static const uint8_t I2C_ADDR = 0x24;
+static const int DEFAULT_SCK = 18;
+static const int DEFAULT_MISO = 19;
+static const int DEFAULT_MOSI = 23;
+static const int DEFAULT_CS = 27;
 
-void setPins(int sda, int scl);
-int sdaPin();
-int sclPin();
+void setPins(int sck, int miso, int mosi, int cs);
+int sckPin();
+int misoPin();
+int mosiPin();
+int csPin();
 
 // Wake + GetFirmwareVersion handshake. Returns true if the PN532 answered.
 bool begin();
 bool present();
 uint32_t firmware(); // packed IC/Ver/Rev/Support from the last begin()
 
-// Diagnostic for when begin() fails: scans the I2C bus on SDA27/SCL22 and
-// reports what (if anything) acknowledged. diag() returns the last line.
+// Diagnostic for when begin() fails. diag() returns the last line.
 const char *probeAll();
 const char *diag();
 
@@ -36,7 +40,7 @@ const char *diag();
 // and *uidLen (4 or 7), *sak, *atqa and returns true. Waits up to timeoutMs.
 bool readTag(uint8_t uid[7], uint8_t *uidLen, uint8_t *sak, uint16_t *atqa, uint32_t timeoutMs);
 
-// Release the I2C bus.
+// Release the SPI bus (all lines high-Z).
 void stop();
 
 } // namespace Pn532
