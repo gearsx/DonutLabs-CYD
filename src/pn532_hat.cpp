@@ -79,11 +79,12 @@ static void busEnd() {
 static const uint8_t ACK[6] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
 
 static void wakeup() {
-    // SPI wake: hold CS low ~2 ms so the chip leaves LowVbat.
-    csLow();
+    // SPI wake: hold CS low ~2 ms so the chip leaves LowVbat. Do NOT raise CS --
+    // Adafruit keeps it asserted straight into the first command (SAMConfig); a
+    // raise here re-sleeps the chip. The following writeCommand's csLow is then a
+    // no-op and its csHigh ends the combined wake+command transaction.
+    digitalWrite(s_cs, LOW);
     delay(2);
-    csHigh();
-    delay(1);
 }
 
 static bool isReady() {
