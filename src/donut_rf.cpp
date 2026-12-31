@@ -623,7 +623,7 @@ static void pnStatus(TFT_eSPI &t, int w, int y) {
     t.setTextDatum(TL_DATUM);
 }
 static void drawPMenu(TFT_eSPI &t, int w, int h) {
-    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - SPI 18/19/23 cs27");
+    radioHeader(t, w, "PN532  NFC", "Hat DIP -> position 3 (RFID) - I2C 27/22");
     pnStatus(t, w, 44);
     if (!Pn532::present() && Pn532::diag()[0]) {
         t.setTextDatum(TC_DATUM);
