@@ -39,12 +39,12 @@ static inline uint8_t spiXfer(uint8_t out) {
     for (int i = 0; i < 8; i++) { // LSB first
         digitalWrite(s_mosi, (out & 0x01) ? HIGH : LOW);
         out >>= 1;
-        delayMicroseconds(1);
+        delayMicroseconds(2);
         digitalWrite(s_sck, HIGH);
-        if (digitalRead(s_miso)) in |= (uint8_t)(1 << i);
-        delayMicroseconds(1);
+        delayMicroseconds(2);
+        if (digitalRead(s_miso)) in |= (uint8_t)(1 << i); // sample mid-high (mode 0)
         digitalWrite(s_sck, LOW);
-        delayMicroseconds(1);
+        delayMicroseconds(2);
     }
     return in;
 }
@@ -58,7 +58,7 @@ static void busBegin() {
     pinMode(s_sck, OUTPUT);
     pinMode(s_mosi, OUTPUT);
     pinMode(s_cs, OUTPUT);
-    pinMode(s_miso, INPUT);
+    pinMode(s_miso, INPUT_PULLUP); // so a floating MISO reads 0xFF, a driven one 0x00
     digitalWrite(s_sck, LOW); // mode 0 idle
     digitalWrite(s_mosi, LOW);
     digitalWrite(s_cs, HIGH);
@@ -187,6 +187,17 @@ bool begin() {
     s_present = false;
     uint8_t resp[24];
     int n = 0;
+    // Raw probe: wake, send GetFirmwareVersion, dump what STATREAD/DATAREAD give.
+    {
+        wakeup();
+        writeCommand(0x02, nullptr, 0);
+        delay(2);
+        uint8_t st = 0; { csLow(); spiXfer(SPI_STATREAD); st = spiXfer(0x00); csHigh(); }
+        uint8_t raw[12]; { csLow(); spiXfer(SPI_DATAREAD); for (int i = 0; i < 12; i++) raw[i] = spiXfer(0x00); csHigh(); }
+        Serial.printf("[pn532] raw status=0x%02X data:", st);
+        for (int i = 0; i < 12; i++) Serial.printf(" %02X", raw[i]);
+        Serial.printf("\n");
+    }
     for (int attempt = 0; attempt < 3 && !s_present; attempt++) {
         wakeup(); // CS-low pulse, then SAMConfig keeps it in normal mode
         uint8_t sam[3] = {0x01, 0x14, 0x01}; // normal mode, no timeout, no IRQ
