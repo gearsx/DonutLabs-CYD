@@ -59,10 +59,27 @@ bool present() { return s_present; }
 uint32_t firmware() { return s_fw; }
 const char *diag() { return s_diag; }
 
+static void i2cScan(TwoWire &bus, const char *name, int sda, int scl) {
+    bus.begin(sda, scl, 100000);
+    bus.setTimeOut(50);
+    int hits = 0;
+    Serial.printf("[pn532] I2C scan %s on %d/%d:", name, sda, scl);
+    for (uint8_t a = 0x08; a <= 0x77; a++) {
+        bus.beginTransmission(a);
+        if (bus.endTransmission() == 0) { Serial.printf(" 0x%02X", a); hits++; }
+    }
+    Serial.printf("  (%d device%s)\n", hits, hits == 1 ? "" : "s");
+}
+
 bool begin() {
     detachPads();
     s_present = false;
     s_fw = 0;
+    // Diagnostic: does anything (esp. PN532 @0x24) ACK on either I2C controller?
+    i2cScan(Wire, "Wire0", I2C_SDA, I2C_SCL);
+    i2cScan(Wire1, "Wire1", I2C_SDA, I2C_SCL);
+    Wire.end(); Wire1.end();
+    detachPads();
     Serial.printf("\n[pn532] DETECT: trying I2C %d/%d ...\n", I2C_SDA, I2C_SCL);
     // Primary: I2C on 27/22, exactly as Bruce selects "PN532 (I2C)".
     nfc.setInterface((uint8_t)I2C_SDA, (uint8_t)I2C_SCL);
