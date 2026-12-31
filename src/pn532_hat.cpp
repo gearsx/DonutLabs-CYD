@@ -36,6 +36,30 @@ bool present() { return s_present; }
 uint32_t firmware() { return s_fw; }
 const char *diag() { return s_diag; }
 
+// Free a wedged bus: if a slave is holding SDA low mid-byte, clock SCL until it
+// lets go, then issue a STOP. Done with plain GPIO before the I2C peripheral
+// takes the pins.
+static void i2cRecover() {
+    pinMode(s_scl, OUTPUT);
+    pinMode(s_sda, INPUT_PULLUP);
+    for (int i = 0; i < 9 && digitalRead(s_sda) == LOW; i++) {
+        digitalWrite(s_scl, LOW);
+        delayMicroseconds(6);
+        digitalWrite(s_scl, HIGH);
+        delayMicroseconds(6);
+    }
+    // STOP: SDA low->high while SCL high.
+    pinMode(s_sda, OUTPUT);
+    digitalWrite(s_sda, LOW);
+    delayMicroseconds(6);
+    digitalWrite(s_scl, HIGH);
+    delayMicroseconds(6);
+    digitalWrite(s_sda, HIGH);
+    delayMicroseconds(6);
+    pinMode(s_sda, INPUT);
+    pinMode(s_scl, INPUT);
+}
+
 static void wireBegin() {
     if (!s_wireUp) {
         // GPIO27 (SDA here) is bound to a LEDC backlight channel at boot. The
@@ -43,8 +67,11 @@ static void wireBegin() {
         // bus -- so detach any LEDC channel from both pins first.
         ledcDetachPin(s_sda);
         ledcDetachPin(s_scl);
+        i2cRecover(); // clear any bus left wedged by a prior failed transaction
         Wire1.begin(s_sda, s_scl, 100000);
-        Wire1.setTimeOut(20);
+        // The PN532 clock-stretches during its wake/SAMConfig; a short timeout
+        // makes the read fail and wedges the bus. Give it room.
+        Wire1.setTimeOut(250);
         s_wireUp = true;
     }
 }
@@ -138,6 +165,7 @@ static bool sendAndReceive(
     uint32_t timeoutMs
 ) {
     if (!writeCommand(cmd, data, dlen)) return false;
+    delay(1); // let the PN532 latch the command before we poll (Adafruit does this)
     if (!waitReady(timeoutMs)) return false;
     if (!readAck()) return false;
     if (!waitReady(timeoutMs)) return false;
@@ -154,10 +182,10 @@ bool begin() {
     int n = 0;
     // I2C wake: the chip clock-stretches during SAMConfiguration, so send it
     // first, then ask GetFirmwareVersion. Retry for the dropped cold-boot wake.
-    for (int attempt = 0; attempt < 3 && !s_present; attempt++) {
+    for (int attempt = 0; attempt < 4 && !s_present; attempt++) {
         uint8_t sam[3] = {0x01, 0x14, 0x01}; // normal mode, no timeout, no IRQ
-        sendAndReceive(0x14, sam, 3, resp, sizeof(resp), &n, 100);
-        bool ok = sendAndReceive(0x02, nullptr, 0, resp, sizeof(resp), &n, 100);
+        sendAndReceive(0x14, sam, 3, resp, sizeof(resp), &n, 300);
+        bool ok = sendAndReceive(0x02, nullptr, 0, resp, sizeof(resp), &n, 300);
         if (ok && n >= 6 && resp[0] == PN532TOHOST && resp[1] == 0x03) {
             s_fw = ((uint32_t)resp[2] << 24) | ((uint32_t)resp[3] << 16) |
                    ((uint32_t)resp[4] << 8) | resp[5];
@@ -175,25 +203,16 @@ const char *probeAll() {
         snprintf(s_diag, sizeof s_diag, "PN532 I2C OK on SDA%d/SCL%d", s_sda, s_scl);
         return s_diag;
     }
-    // Scan the bus to see what, if anything, is there.
+    // begin() failed: just probe the PN532's own address (0x24) so a wedged bus
+    // can't drag a full 127-address scan out for many seconds.
     wireBegin();
-    int count = 0, first = -1;
-    bool at24 = false;
-    for (uint8_t a = 1; a < 127; a++) {
-        Wire1.beginTransmission(a);
-        if (Wire1.endTransmission() == 0) {
-            count++;
-            if (first < 0) first = a;
-            if (a == I2C_ADDR) at24 = true;
-        }
-    }
+    Wire1.beginTransmission(I2C_ADDR);
+    bool at24 = (Wire1.endTransmission() == 0);
     wireEnd();
     if (at24)
-        snprintf(s_diag, sizeof s_diag, "0x24 acks but no handshake - check DIP pos 3");
-    else if (count)
-        snprintf(s_diag, sizeof s_diag, "I2C 27/22: %d dev, first 0x%02X (not 0x24)", count, first);
+        snprintf(s_diag, sizeof s_diag, "0x24 acks, handshake failed - retry DETECT");
     else
-        snprintf(s_diag, sizeof s_diag, "I2C 27/22 silent - set DIP to pos 3 (RFID)");
+        snprintf(s_diag, sizeof s_diag, "No 0x24 on 27/22 - set DIP to pos 3 (RFID)");
     return s_diag;
 }
 
