@@ -160,22 +160,65 @@ static int readResponse(uint8_t *buf, uint8_t maxLen) {
     return len;
 }
 
+bool g_pnTrace = false;
+
+// Like readAck but reports the raw bytes for tracing.
+static int readAckTrace(uint8_t b[6]) {
+    uint8_t want = 7;
+    Wire1.requestFrom((uint8_t)I2C_ADDR, want);
+    int got = 0;
+    uint8_t rdy = 0xEE;
+    if (Wire1.available()) rdy = Wire1.read();
+    while (Wire1.available() && got < 6) b[got++] = Wire1.read();
+    while (Wire1.available()) Wire1.read();
+    if (g_pnTrace)
+        Serial.printf("[pn532] ACK rdy=%02X n=%d: %02X %02X %02X %02X %02X %02X\n",
+                      rdy, got, b[0], b[1], b[2], b[3], b[4], b[5]);
+    return got;
+}
+
 static bool sendAndReceive(
     uint8_t cmd, const uint8_t *data, uint8_t dlen, uint8_t *resp, uint8_t maxResp, int *respLen,
     uint32_t timeoutMs
 ) {
-    if (!writeCommand(cmd, data, dlen)) return false;
+    bool wok = writeCommand(cmd, data, dlen);
+    if (g_pnTrace) Serial.printf("[pn532] cmd=%02X write=%d\n", cmd, (int)wok);
+    if (!wok) return false;
     delay(1); // let the PN532 latch the command before we poll (Adafruit does this)
-    if (!waitReady(timeoutMs)) return false;
-    if (!readAck()) return false;
-    if (!waitReady(timeoutMs)) return false;
-    int n = readResponse(resp, maxResp);
-    if (n < 0) return false;
-    if (respLen) *respLen = n;
+    bool r1 = waitReady(timeoutMs);
+    if (g_pnTrace) Serial.printf("[pn532] waitReady(ack)=%d\n", (int)r1);
+    if (!r1) return false;
+    uint8_t ab[6] = {0};
+    int an = readAckTrace(ab);
+    if (an != 6 || memcmp(ab, ACK, 6) != 0) return false;
+    bool r2 = waitReady(timeoutMs);
+    if (g_pnTrace) Serial.printf("[pn532] waitReady(resp)=%d\n", (int)r2);
+    if (!r2) return false;
+    uint8_t tmp[40];
+    uint8_t want = maxResp + 8;
+    if (want > sizeof(tmp)) want = sizeof(tmp);
+    Wire1.requestFrom((uint8_t)I2C_ADDR, want);
+    int got = 0;
+    while (Wire1.available() && got < (int)sizeof(tmp)) tmp[got++] = Wire1.read();
+    if (g_pnTrace) {
+        Serial.printf("[pn532] resp n=%d:", got);
+        for (int i = 0; i < got && i < 20; i++) Serial.printf(" %02X", tmp[i]);
+        Serial.printf("\n");
+    }
+    // tmp[0]=RDY, then 00 00 FF LEN LCS TFI ...
+    if (got < 8 || tmp[1] != 0x00 || tmp[2] != 0x00 || tmp[3] != 0xFF) return false;
+    uint8_t len = tmp[4];
+    if ((uint8_t)(tmp[4] + tmp[5]) != 0x00) return false;
+    if (len > maxResp) len = maxResp;
+    for (uint8_t i = 0; i < len; i++) resp[i] = tmp[6 + i];
+    if (respLen) *respLen = len;
     return true;
 }
 
 bool begin() {
+    extern bool g_pnTrace;
+    g_pnTrace = true;
+    Serial.printf("\n[pn532] === DETECT begin: SDA=%d SCL=%d addr=0x%02X ===\n", s_sda, s_scl, I2C_ADDR);
     wireBegin();
     s_present = false;
     uint8_t resp[24];
@@ -195,6 +238,8 @@ bool begin() {
         }
     }
     wireEnd(); // release 27/22 so touch keeps working
+    Serial.printf("[pn532] === DETECT end: present=%d fw=0x%08X ===\n", (int)s_present, s_fw);
+    g_pnTrace = false;
     return s_present;
 }
 
