@@ -1,0 +1,13 @@
+{
+  "name": "Donut Attack (ILI9341)",
+  "version": "0.2",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "DonutAttack-v0.2-CYD-ILI9341-full.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

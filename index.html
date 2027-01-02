@@ -64,14 +64,14 @@
   /* panel picker */
   .panel-pick{display:inline-flex; gap:0; margin:0 0 20px; border:1px solid #223063;
     border-radius:12px; overflow:hidden; background:#0a1024}
-  .seg{appearance:none; cursor:pointer; border:0; background:transparent;
+  .seg,.seg2{appearance:none; cursor:pointer; border:0; background:transparent;
     color:var(--muted); font:700 13px/1.1 inherit; letter-spacing:.06em;
     padding:11px 18px; transition:background .15s, color .15s; text-align:center}
-  .seg small{display:block; font-weight:500; font-size:10.5px; letter-spacing:.04em;
+  .seg small,.seg2 small{display:block; font-weight:500; font-size:10.5px; letter-spacing:.04em;
     margin-top:3px; opacity:.8}
-  .seg + .seg{border-left:1px solid #223063}
-  .seg.active{background:linear-gradient(180deg,#143a66,#0f2b53); color:#fff}
-  .seg.active small{color:#9fd4ff; opacity:1}
+  .seg + .seg,.seg2 + .seg2{border-left:1px solid #223063}
+  .seg.active,.seg2.active{background:linear-gradient(180deg,#143a66,#0f2b53); color:#fff}
+  .seg.active small,.seg2.active small{color:#9fd4ff; opacity:1}
 
   esp-web-install-button{ --esp-tools-button-color:#fff; display:block; }
   .flash-btn{
@@ -207,13 +207,27 @@
   <!-- DONUT ATTACK (NM-RF-HAT) -->
   <section class="card flash">
     <h2>Install Donut Attack <span class="ver">v0.2</span></h2>
-    <p>The <b>NM-RF-HAT</b> (“top hat”) radio build for the ST7789 CYD: an
+    <p>The <b>NM-RF-HAT</b> (“top hat”) radio build for the CYD: an
       <b>nRF24 2.4&nbsp;GHz</b> spectrum scanner + MouseJack tools, a
       <b>CC1101 sub-GHz</b> scanner (315/433/868/915) with OOK capture/replay, and
       <b>IR</b> capture/replay — selected on-screen to match the hat’s DIP switch.
-      Flash this onto a board that has the NM-RF-HAT fitted.</p>
+      Flash this onto a board that has the NM-RF-HAT fitted. Available for
+      <b>both</b> CYD display panels — pick yours below.</p>
 
-    <esp-web-install-button id="installer-attack" manifest="manifest-donutattack.json">
+    <div class="panel-pick" role="group" aria-label="Display panel">
+      <button class="seg2 active" type="button"
+        data-manifest="manifest-donutattack-st7789.json"
+        data-sha="dc22501f7e6fcd17e872c90f3772067105c8e77ad23f24fa1e8f07644557b5ae">
+        ST7789<small>most CYD boards</small>
+      </button>
+      <button class="seg2" type="button"
+        data-manifest="manifest-donutattack-ili9341.json"
+        data-sha="b1378cb05ee3154453a189081b706b7b836eb016e5ffae718cb3c9e97523b06d">
+        ILI9341<small>older / wrong colors</small>
+      </button>
+    </div>
+
+    <esp-web-install-button id="installer-attack" manifest="manifest-donutattack-st7789.json">
       <button class="flash-btn" slot="activate"><span class="ico">⚡</span>Flash Donut Attack</button>
       <span slot="unsupported" class="unsupported">
         <b>This browser can’t flash.</b> Open this page in <b>Chrome</b> or <b>Edge</b> on a
@@ -225,8 +239,12 @@
     </esp-web-install-button>
 
     <p style="color:var(--muted);font-size:12.5px;margin:16px 0 0">
-      ESP32-2432S028 (CYD, ST7789) · full 4&nbsp;MB image · flash offset 0x0 ·
-      SHA-256 <code style="word-break:break-all">ece010479c79d58790217fce5c6590abf11707b0e438a164b8b37c3cccffd03b</code>
+      ESP32-2432S028 (CYD) · full 4&nbsp;MB image · flash offset 0x0 ·
+      SHA-256 <code id="attackHash" style="word-break:break-all">dc22501f7e6fcd17e872c90f3772067105c8e77ad23f24fa1e8f07644557b5ae</code>
+    </p>
+    <p style="color:var(--muted);font-size:12.5px;margin:10px 0 0">
+      Not sure which panel? Choose <b>ST7789</b> first. If the screen looks wrong
+      afterward (blank, garbled, or inverted/swapped colors), re-flash with <b>ILI9341</b>.
     </p>
   </section>
 
@@ -332,6 +350,21 @@
       dlCmd.textContent  = bin;
       ftPanel.textContent = btn.textContent.trim().split('\n')[0];
       ftHash.textContent = btn.dataset.sha;
+    });
+  });
+})();
+
+// ---- Donut Attack (top hat) panel picker: swap manifest + SHA ----
+(function(){
+  const installer = document.getElementById('installer-attack');
+  const hash = document.getElementById('attackHash');
+  if(!installer) return;
+  document.querySelectorAll('.seg2').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.seg2').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      installer.setAttribute('manifest', btn.dataset.manifest);
+      if(hash) hash.textContent = btn.dataset.sha;
     });
   });
 })();
