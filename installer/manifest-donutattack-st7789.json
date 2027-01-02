@@ -1,0 +1,13 @@
+{
+  "name": "Donut Attack (ST7789)",
+  "version": "0.2",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "DonutAttack-v0.2-CYD-ST7789-full.bin", "offset": 0 }
+      ]
+    }
+  ]
+}
